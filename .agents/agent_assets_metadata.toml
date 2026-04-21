@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "QrXtF2B7wJfkIh3qpmKAu"
+uri = "file://artifacts/gun-takip/assets/images/icon.png"
+type = "image"
+title = "habit tracker icon"
