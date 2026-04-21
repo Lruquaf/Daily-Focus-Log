@@ -12,7 +12,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
-import type { Habit, HabitEntry } from "@/types/habit";
+import type {
+  FieldValue,
+  Habit,
+  HabitEntry,
+  HabitField,
+} from "@/types/habit";
 
 interface Props {
   visible: boolean;
@@ -35,40 +40,41 @@ export function EntryModal({
   const insets = useSafeAreaInsets();
 
   const [done, setDone] = useState(true);
-  const [duration, setDuration] = useState("");
-  const [pages, setPages] = useState("");
-  const [content, setContent] = useState("");
-  const [topic, setTopic] = useState("");
+  const [values, setValues] = useState<Record<string, FieldValue>>({});
   const [note, setNote] = useState("");
 
   useEffect(() => {
     if (visible) {
       setDone(initial?.done ?? true);
-      setDuration(initial?.durationMin ? String(initial.durationMin) : "");
-      setPages(initial?.pages ? String(initial.pages) : "");
-      setContent(initial?.content ?? "");
-      setTopic(initial?.topic ?? "");
+      setValues(initial?.values ?? {});
       setNote(initial?.note ?? "");
     }
   }, [visible, initial]);
 
   if (!habit) return null;
 
+  const setVal = (id: string, v: FieldValue) =>
+    setValues((prev) => ({ ...prev, [id]: v }));
+
   const handleSave = () => {
-    const entry: HabitEntry = { done };
-    if (habit.type === "reading") {
-      const d = parseInt(duration, 10);
-      const p = parseInt(pages, 10);
-      if (!Number.isNaN(d) && d > 0) entry.durationMin = d;
-      if (!Number.isNaN(p) && p > 0) entry.pages = p;
-      if (content.trim()) entry.content = content.trim();
-    } else if (habit.type === "technical") {
-      const d = parseInt(duration, 10);
-      if (topic.trim()) entry.topic = topic.trim();
-      if (!Number.isNaN(d) && d > 0) entry.durationMin = d;
-    } else {
-      if (note.trim()) entry.note = note.trim();
+    const cleaned: Record<string, FieldValue> = {};
+    for (const f of habit.fields) {
+      const v = values[f.id];
+      if (v === undefined || v === "" || v === null) continue;
+      if (Array.isArray(v) && v.length === 0) continue;
+      if (f.type === "number") {
+        const n = typeof v === "number" ? v : parseFloat(String(v));
+        if (!Number.isNaN(n) && n !== 0) cleaned[f.id] = n;
+        else if (!Number.isNaN(n)) cleaned[f.id] = n;
+        continue;
+      }
+      cleaned[f.id] = v;
     }
+    const entry: HabitEntry = {
+      done,
+      values: Object.keys(cleaned).length > 0 ? cleaned : undefined,
+    };
+    if (note.trim()) entry.note = note.trim();
     onSave(entry);
   };
 
@@ -161,86 +167,26 @@ export function EntryModal({
               </Text>
             </Pressable>
 
-            {habit.type === "reading" ? (
-              <View style={styles.fieldGroup}>
-                <View style={styles.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: c.mutedForeground }]}>
-                      Süre (dk)
-                    </Text>
-                    <TextInput
-                      style={[styles.input, inputBase]}
-                      value={duration}
-                      onChangeText={setDuration}
-                      keyboardType="number-pad"
-                      placeholder="30"
-                      placeholderTextColor={c.mutedForeground}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: c.mutedForeground }]}>
-                      Sayfa
-                    </Text>
-                    <TextInput
-                      style={[styles.input, inputBase]}
-                      value={pages}
-                      onChangeText={setPages}
-                      keyboardType="number-pad"
-                      placeholder="20"
-                      placeholderTextColor={c.mutedForeground}
-                    />
-                  </View>
-                </View>
-                <Text style={[styles.label, { color: c.mutedForeground }]}>
-                  Okunan içerik
-                </Text>
-                <TextInput
-                  style={[styles.input, styles.multiline, inputBase]}
-                  value={content}
-                  onChangeText={setContent}
-                  placeholder="Hangi bölüm / konu"
-                  placeholderTextColor={c.mutedForeground}
-                  multiline
-                />
-              </View>
-            ) : null}
+            {habit.fields.map((field) => (
+              <FieldInput
+                key={field.id}
+                field={field}
+                value={values[field.id]}
+                onChange={(v) => setVal(field.id, v)}
+                color={habit.color}
+              />
+            ))}
 
-            {habit.type === "technical" ? (
+            {habit.hasDailyNote ? (
               <View style={styles.fieldGroup}>
                 <Text style={[styles.label, { color: c.mutedForeground }]}>
-                  Konu
-                </Text>
-                <TextInput
-                  style={[styles.input, inputBase]}
-                  value={topic}
-                  onChangeText={setTopic}
-                  placeholder="Örn. React Query"
-                  placeholderTextColor={c.mutedForeground}
-                />
-                <Text style={[styles.label, { color: c.mutedForeground }]}>
-                  Süre (dk)
-                </Text>
-                <TextInput
-                  style={[styles.input, inputBase]}
-                  value={duration}
-                  onChangeText={setDuration}
-                  keyboardType="number-pad"
-                  placeholder="45"
-                  placeholderTextColor={c.mutedForeground}
-                />
-              </View>
-            ) : null}
-
-            {habit.type === "worship" || habit.type === "generic" ? (
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: c.mutedForeground }]}>
-                  Kısa not (opsiyonel)
+                  Günlük not
                 </Text>
                 <TextInput
                   style={[styles.input, styles.multiline, inputBase]}
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Bir cümlelik not"
+                  placeholder="Bugün için kısa bir not"
                   placeholderTextColor={c.mutedForeground}
                   multiline
                 />
@@ -277,9 +223,7 @@ export function EntryModal({
                   },
                 ]}
               >
-                <Text
-                  style={[styles.btnText, { color: c.primaryForeground }]}
-                >
+                <Text style={[styles.btnText, { color: c.primaryForeground }]}>
                   Kaydet
                 </Text>
               </Pressable>
@@ -291,6 +235,216 @@ export function EntryModal({
   );
 }
 
+function FieldInput({
+  field,
+  value,
+  onChange,
+  color,
+}: {
+  field: HabitField;
+  value: FieldValue | undefined;
+  onChange: (v: FieldValue) => void;
+  color: string;
+}) {
+  const c = useColors();
+  const inputBase = {
+    backgroundColor: c.muted,
+    color: c.foreground,
+    borderColor: c.border,
+    borderRadius: c.radius - 4,
+  } as const;
+
+  if (field.type === "number") {
+    const text =
+      value === undefined || value === null ? "" : String(value as number);
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: c.mutedForeground }]}>
+          {field.label}
+          {field.unit ? ` (${field.unit})` : ""}
+        </Text>
+        <TextInput
+          style={[styles.input, inputBase]}
+          value={text}
+          onChangeText={(t) => {
+            const cleaned = t.replace(/[^0-9.,]/g, "").replace(",", ".");
+            if (cleaned === "") onChange("" as any);
+            else {
+              const n = parseFloat(cleaned);
+              if (!Number.isNaN(n)) onChange(n);
+              else onChange(cleaned as any);
+            }
+          }}
+          keyboardType="number-pad"
+          placeholder={field.placeholder ?? "0"}
+          placeholderTextColor={c.mutedForeground}
+        />
+      </View>
+    );
+  }
+
+  if (field.type === "text") {
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: c.mutedForeground }]}>
+          {field.label}
+        </Text>
+        <TextInput
+          style={[styles.input, inputBase]}
+          value={(value as string) ?? ""}
+          onChangeText={onChange}
+          placeholder={field.placeholder}
+          placeholderTextColor={c.mutedForeground}
+        />
+      </View>
+    );
+  }
+
+  if (field.type === "longText") {
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: c.mutedForeground }]}>
+          {field.label}
+        </Text>
+        <TextInput
+          style={[styles.input, styles.multiline, inputBase]}
+          value={(value as string) ?? ""}
+          onChangeText={onChange}
+          placeholder={field.placeholder}
+          placeholderTextColor={c.mutedForeground}
+          multiline
+        />
+      </View>
+    );
+  }
+
+  if (field.type === "checkbox") {
+    const checked = !!value;
+    return (
+      <Pressable
+        onPress={() => onChange(!checked)}
+        style={[
+          styles.checkboxRow,
+          {
+            borderColor: checked ? color : c.border,
+            backgroundColor: checked ? color + "12" : "transparent",
+            borderRadius: c.radius - 4,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.smallCheck,
+            {
+              borderColor: checked ? color : c.border,
+              backgroundColor: checked ? color : "transparent",
+            },
+          ]}
+        >
+          {checked ? <Feather name="check" size={14} color="#fff" /> : null}
+        </View>
+        <Text style={[styles.checkboxLabel, { color: c.foreground }]}>
+          {field.label}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  if (field.type === "checklist") {
+    const arr = Array.isArray(value) ? (value as string[]) : [];
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: c.mutedForeground }]}>
+          {field.label}
+        </Text>
+        <View style={{ gap: 6 }}>
+          {(field.options ?? []).map((opt) => {
+            const checked = arr.includes(opt);
+            return (
+              <Pressable
+                key={opt}
+                onPress={() => {
+                  const next = checked
+                    ? arr.filter((x) => x !== opt)
+                    : [...arr, opt];
+                  onChange(next);
+                }}
+                style={[
+                  styles.checkboxRow,
+                  {
+                    borderColor: checked ? color : c.border,
+                    backgroundColor: checked ? color + "12" : "transparent",
+                    borderRadius: c.radius - 4,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.smallCheck,
+                    {
+                      borderColor: checked ? color : c.border,
+                      backgroundColor: checked ? color : "transparent",
+                    },
+                  ]}
+                >
+                  {checked ? (
+                    <Feather name="check" size={14} color="#fff" />
+                  ) : null}
+                </View>
+                <Text style={[styles.checkboxLabel, { color: c.foreground }]}>
+                  {opt}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  if (field.type === "slider") {
+    const max = field.max ?? 5;
+    const cur = typeof value === "number" ? (value as number) : 0;
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: c.mutedForeground }]}>
+          {field.label}
+          {cur > 0 ? `  ·  ${cur}/${max}` : ""}
+        </Text>
+        <View style={styles.sliderRow}>
+          {Array.from({ length: max }, (_, i) => i + 1).map((n) => {
+            const active = cur >= n;
+            return (
+              <Pressable
+                key={n}
+                onPress={() => onChange(cur === n ? 0 : n)}
+                style={[
+                  styles.sliderDot,
+                  {
+                    backgroundColor: active ? color : c.muted,
+                    borderColor: active ? color : c.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.sliderDotText,
+                    { color: active ? "#fff" : c.mutedForeground },
+                  ]}
+                >
+                  {n}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  return null;
+}
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -298,10 +452,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   backdropPress: { ...StyleSheet.absoluteFillObject },
-  sheet: {
-    maxHeight: "90%",
-    paddingTop: 8,
-  },
+  sheet: { maxHeight: "92%", paddingTop: 8 },
   handle: {
     width: 36,
     height: 4,
@@ -344,7 +495,6 @@ const styles = StyleSheet.create({
   },
   doneLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   fieldGroup: { gap: 8, marginBottom: 16 },
-  row2: { flexDirection: "row", gap: 12 },
   label: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
@@ -360,11 +510,35 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
   },
   multiline: { minHeight: 80, textAlignVertical: "top" },
-  actions: {
+  checkboxRow: {
     flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    marginBottom: 6,
   },
+  smallCheck: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", flex: 1 },
+  sliderRow: { flexDirection: "row", gap: 8 },
+  sliderDot: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sliderDotText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  actions: { flexDirection: "row", gap: 12, marginTop: 8 },
   primaryBtn: {
     flex: 1,
     paddingVertical: 14,

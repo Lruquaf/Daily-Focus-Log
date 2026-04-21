@@ -12,46 +12,169 @@ import { todayKey } from "@/lib/date";
 import type {
   AppState,
   DailyPlan,
+  FieldType,
   Habit,
   HabitEntry,
-  HabitType,
+  HabitField,
   IconName,
 } from "@/types/habit";
 
 const STORAGE_KEY = "@gun-takip/state-v1";
 
+export interface HabitTemplate {
+  key: string;
+  label: string;
+  icon: IconName;
+  color: string;
+  title?: string;
+  fields: Omit<HabitField, "id">[];
+  hasDailyNote?: boolean;
+}
+
+export const HABIT_TEMPLATES: HabitTemplate[] = [
+  {
+    key: "blank",
+    label: "Boş",
+    icon: "check-circle",
+    color: "#475569",
+    fields: [],
+    hasDailyNote: true,
+  },
+  {
+    key: "reading",
+    label: "Kitap okuma",
+    icon: "book-open",
+    color: "#B45309",
+    title: "Kitap okuma",
+    fields: [
+      { label: "Süre", type: "number", unit: "dk", placeholder: "30" },
+      { label: "Sayfa", type: "number", unit: "sayfa", placeholder: "20" },
+      {
+        label: "Okunan içerik",
+        type: "longText",
+        placeholder: "Hangi bölüm / konu",
+      },
+    ],
+    hasDailyNote: false,
+  },
+  {
+    key: "technical",
+    label: "Teknik çalışma",
+    icon: "code",
+    color: "#1D4ED8",
+    title: "Teknik çalışma",
+    fields: [
+      { label: "Konu", type: "text", placeholder: "Örn. React Query" },
+      { label: "Süre", type: "number", unit: "dk", placeholder: "45" },
+    ],
+    hasDailyNote: true,
+  },
+  {
+    key: "prayer",
+    label: "Namaz",
+    icon: "moon",
+    color: "#0F766E",
+    title: "Namaz",
+    fields: [
+      {
+        label: "Vakitler",
+        type: "checklist",
+        options: ["Sabah", "Öğle", "İkindi", "Akşam", "Yatsı"],
+      },
+      { label: "Sünnet", type: "checkbox" },
+      { label: "Tesbihat", type: "checkbox" },
+      { label: "Huşu", type: "slider", max: 5 },
+    ],
+    hasDailyNote: true,
+  },
+  {
+    key: "worship",
+    label: "İbadet / pratik",
+    icon: "heart",
+    color: "#7C3AED",
+    fields: [],
+    hasDailyNote: true,
+  },
+  {
+    key: "exercise",
+    label: "Spor / yürüyüş",
+    icon: "activity",
+    color: "#15803D",
+    title: "Yürüyüş / spor",
+    fields: [
+      { label: "Süre", type: "number", unit: "dk", placeholder: "30" },
+      { label: "Mesafe", type: "number", unit: "km", placeholder: "3" },
+    ],
+    hasDailyNote: true,
+  },
+];
+
+function instantiateFields(
+  fields: Omit<HabitField, "id">[],
+  prefix: string,
+): HabitField[] {
+  return fields.map((f, i) => ({ ...f, id: `${prefix}-${i}` }));
+}
+
 const DEFAULT_HABITS: Habit[] = [
   {
-    id: "seed-quran",
-    title: "Kur'an okuma",
-    type: "worship",
+    id: "seed-prayer",
+    title: "Namaz",
     icon: "moon",
     color: "#0F766E",
     createdAt: Date.now(),
+    fields: instantiateFields(
+      HABIT_TEMPLATES.find((t) => t.key === "prayer")!.fields,
+      "seed-prayer",
+    ),
+    hasDailyNote: true,
+  },
+  {
+    id: "seed-quran",
+    title: "Kur'an okuma",
+    icon: "book",
+    color: "#B45309",
+    createdAt: Date.now() + 1,
+    fields: [
+      { id: "seed-quran-pages", label: "Sayfa", type: "number", unit: "sayfa" },
+      { id: "seed-quran-time", label: "Süre", type: "number", unit: "dk" },
+    ],
+    hasDailyNote: true,
   },
   {
     id: "seed-book",
     title: "Kitap okuma",
-    type: "reading",
     icon: "book-open",
-    color: "#B45309",
-    createdAt: Date.now() + 1,
+    color: "#CA8A04",
+    createdAt: Date.now() + 2,
+    fields: instantiateFields(
+      HABIT_TEMPLATES.find((t) => t.key === "reading")!.fields,
+      "seed-book",
+    ),
   },
   {
     id: "seed-tech",
     title: "Teknik çalışma",
-    type: "technical",
     icon: "code",
     color: "#1D4ED8",
-    createdAt: Date.now() + 2,
+    createdAt: Date.now() + 3,
+    fields: instantiateFields(
+      HABIT_TEMPLATES.find((t) => t.key === "technical")!.fields,
+      "seed-tech",
+    ),
+    hasDailyNote: true,
   },
   {
     id: "seed-walk",
     title: "Yürüyüş / spor",
-    type: "generic",
     icon: "activity",
     color: "#15803D",
-    createdAt: Date.now() + 3,
+    createdAt: Date.now() + 4,
+    fields: instantiateFields(
+      HABIT_TEMPLATES.find((t) => t.key === "exercise")!.fields,
+      "seed-walk",
+    ),
+    hasDailyNote: true,
   },
 ];
 
@@ -73,17 +196,124 @@ interface HabitContextValue {
   setPlanHabits: (date: string, habitIds: string[]) => void;
   toggleInPlan: (date: string, habitId: string) => void;
   setEntry: (date: string, habitId: string, entry: HabitEntry) => void;
+  removeEntry: (date: string, habitId: string) => void;
   resetAll: () => Promise<void>;
 }
 
 const HabitContext = createContext<HabitContextValue | null>(null);
 
-function genId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export function genId(prefix = ""): string {
+  return (
+    prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+  );
 }
 
 function emptyPlan(date: string): DailyPlan {
   return { date, habitIds: [], entries: {} };
+}
+
+// Migrate legacy habits (with `type` field) into the new field-based schema.
+function migrateState(raw: unknown): AppState {
+  if (!raw || typeof raw !== "object") return EMPTY_STATE;
+  const obj = raw as Partial<AppState> & { habits?: unknown[] };
+  const habits: Habit[] = Array.isArray(obj.habits)
+    ? obj.habits.map((h: any) => migrateHabit(h)).filter(Boolean)
+    : DEFAULT_HABITS;
+  const plans: Record<string, DailyPlan> = {};
+  if (obj.plans && typeof obj.plans === "object") {
+    for (const [k, p] of Object.entries(
+      obj.plans as Record<string, DailyPlan>,
+    )) {
+      const entries: Record<string, HabitEntry> = {};
+      for (const [hid, e] of Object.entries(p.entries ?? {})) {
+        entries[hid] = migrateEntry(e, habits.find((x) => x.id === hid));
+      }
+      plans[k] = {
+        date: p.date ?? k,
+        habitIds: Array.isArray(p.habitIds) ? p.habitIds : [],
+        entries,
+      };
+    }
+  }
+  return { habits, plans };
+}
+
+function migrateHabit(h: any): Habit {
+  if (Array.isArray(h.fields)) {
+    return {
+      id: h.id,
+      title: h.title,
+      icon: h.icon,
+      color: h.color,
+      createdAt: h.createdAt ?? Date.now(),
+      fields: h.fields,
+      hasDailyNote: h.hasDailyNote,
+      archived: h.archived,
+    };
+  }
+  // Legacy migration based on h.type
+  const typeKey =
+    h.type === "reading"
+      ? "reading"
+      : h.type === "technical"
+        ? "technical"
+        : h.type === "worship"
+          ? "worship"
+          : "blank";
+  const tpl = HABIT_TEMPLATES.find((t) => t.key === typeKey);
+  return {
+    id: h.id,
+    title: h.title,
+    icon: h.icon,
+    color: h.color,
+    createdAt: h.createdAt ?? Date.now(),
+    fields: tpl ? instantiateFields(tpl.fields, h.id) : [],
+    hasDailyNote: tpl?.hasDailyNote ?? true,
+  };
+}
+
+function migrateEntry(e: any, habit?: Habit): HabitEntry {
+  const entry: HabitEntry = { done: !!e.done, loggedAt: e.loggedAt };
+  if (e.values && typeof e.values === "object") {
+    entry.values = e.values;
+    if (typeof e.note === "string") entry.note = e.note;
+    return entry;
+  }
+  // Legacy entry — values inline. Remap by habit fields by label.
+  const values: Record<string, any> = {};
+  if (habit) {
+    for (const f of habit.fields) {
+      const lower = f.label.toLowerCase();
+      if (
+        f.type === "number" &&
+        (lower.includes("süre") || f.unit === "dk") &&
+        typeof e.durationMin === "number"
+      ) {
+        values[f.id] = e.durationMin;
+      } else if (
+        f.type === "number" &&
+        lower.includes("sayfa") &&
+        typeof e.pages === "number"
+      ) {
+        values[f.id] = e.pages;
+      } else if (
+        f.type === "longText" &&
+        lower.includes("içerik") &&
+        typeof e.content === "string"
+      ) {
+        values[f.id] = e.content;
+      } else if (
+        f.type === "text" &&
+        lower.includes("konu") &&
+        typeof e.topic === "string"
+      ) {
+        values[f.id] = e.topic;
+      }
+    }
+  }
+  if (Object.keys(values).length > 0) entry.values = values;
+  if (typeof e.note === "string") entry.note = e.note;
+  return entry;
 }
 
 export function HabitProvider({ children }: { children: React.ReactNode }) {
@@ -97,11 +327,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         if (!mounted) return;
         if (raw) {
           try {
-            const parsed = JSON.parse(raw) as AppState;
-            setState({
-              habits: parsed.habits ?? DEFAULT_HABITS,
-              plans: parsed.plans ?? {},
-            });
+            setState(migrateState(JSON.parse(raw)));
           } catch {
             setState(EMPTY_STATE);
           }
@@ -130,10 +356,11 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     const habit: Habit = {
       id: h.id ?? genId(),
       title: h.title,
-      type: h.type,
       icon: h.icon,
       color: h.color,
       createdAt: Date.now(),
+      fields: h.fields ?? [],
+      hasDailyNote: h.hasDailyNote,
     };
     setState((s) => ({ ...s, habits: [...s.habits, habit] }));
     return habit;
@@ -169,10 +396,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       const existing = s.plans[date] ?? emptyPlan(date);
       return {
         ...s,
-        plans: {
-          ...s.plans,
-          [date]: { ...existing, habitIds },
-        },
+        plans: { ...s.plans, [date]: { ...existing, habitIds } },
       };
     });
   }, []);
@@ -186,10 +410,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         : [...existing.habitIds, habitId];
       return {
         ...s,
-        plans: {
-          ...s.plans,
-          [date]: { ...existing, habitIds },
-        },
+        plans: { ...s.plans, [date]: { ...existing, habitIds } },
       };
     });
   }, []);
@@ -220,6 +441,21 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const removeEntry = useCallback((date: string, habitId: string) => {
+    setState((s) => {
+      const existing = s.plans[date];
+      if (!existing) return s;
+      const { [habitId]: _omit, ...restEntries } = existing.entries;
+      return {
+        ...s,
+        plans: {
+          ...s.plans,
+          [date]: { ...existing, entries: restEntries },
+        },
+      };
+    });
+  }, []);
+
   const resetAll = useCallback(async () => {
     await AsyncStorage.removeItem(STORAGE_KEY);
     setState(EMPTY_STATE);
@@ -237,6 +473,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       setPlanHabits,
       toggleInPlan,
       setEntry,
+      removeEntry,
       resetAll,
     }),
     [
@@ -250,6 +487,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       setPlanHabits,
       toggleInPlan,
       setEntry,
+      removeEntry,
       resetAll,
     ],
   );
@@ -265,37 +503,86 @@ export function useHabits(): HabitContextValue {
   return ctx;
 }
 
-export const HABIT_TYPE_LABELS: Record<HabitType, string> = {
-  reading: "Okuma",
-  technical: "Teknik çalışma",
-  worship: "İbadet / pratik",
-  generic: "Genel",
+export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
+  number: "Sayı",
+  text: "Kısa metin",
+  longText: "Uzun metin",
+  checkbox: "Onay kutusu",
+  checklist: "Çoklu onay",
+  slider: "1-N seviye",
+};
+
+export const FIELD_TYPE_ICONS: Record<FieldType, IconName> = {
+  number: "target",
+  text: "edit-3",
+  longText: "feather",
+  checkbox: "check-circle",
+  checklist: "check-circle",
+  slider: "sun",
 };
 
 export const ICON_OPTIONS: IconName[] = [
   "check-circle",
   "book-open",
+  "book",
+  "bookmark",
   "code",
   "moon",
+  "sun",
+  "sunrise",
+  "sunset",
   "edit-3",
   "feather",
   "heart",
   "activity",
   "coffee",
-  "sun",
   "droplet",
   "star",
+  "target",
+  "headphones",
+  "monitor",
+  "dollar-sign",
+  "pen-tool",
+  "briefcase",
+  "smile",
+  "music",
+  "camera",
+  "wind",
+  "award",
+  "clock",
+  "calendar",
+  "message-circle",
+  "mic",
+  "globe",
+  "gift",
+  "home",
+  "map-pin",
+  "shopping-bag",
+  "watch",
+  "zap",
+  "thermometer",
+  "cloud",
+  "umbrella",
+  "compass",
 ];
 
 export const COLOR_OPTIONS: string[] = [
   "#0F766E",
-  "#B45309",
-  "#1D4ED8",
+  "#0D9488",
   "#15803D",
-  "#7C3AED",
-  "#DB2777",
-  "#0369A1",
+  "#65A30D",
   "#CA8A04",
+  "#B45309",
+  "#C2410C",
   "#DC2626",
+  "#DB2777",
+  "#A21CAF",
+  "#7C3AED",
+  "#4F46E5",
+  "#1D4ED8",
+  "#0369A1",
+  "#0891B2",
   "#475569",
+  "#1F2937",
+  "#A16207",
 ];

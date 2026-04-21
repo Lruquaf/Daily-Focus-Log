@@ -13,11 +13,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   COLOR_OPTIONS,
-  HABIT_TYPE_LABELS,
+  FIELD_TYPE_ICONS,
+  FIELD_TYPE_LABELS,
+  HABIT_TEMPLATES,
   ICON_OPTIONS,
+  genId,
 } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
-import type { Habit, HabitType, IconName } from "@/types/habit";
+import type { FieldType, Habit, HabitField, IconName } from "@/types/habit";
 
 interface Props {
   visible: boolean;
@@ -25,14 +28,22 @@ interface Props {
   onClose: () => void;
   onSubmit: (data: {
     title: string;
-    type: HabitType;
     icon: IconName;
     color: string;
+    fields: HabitField[];
+    hasDailyNote: boolean;
   }) => void;
   onDelete?: () => void;
 }
 
-const TYPE_ORDER: HabitType[] = ["worship", "reading", "technical", "generic"];
+const FIELD_TYPES: FieldType[] = [
+  "number",
+  "text",
+  "longText",
+  "checkbox",
+  "checklist",
+  "slider",
+];
 
 export function AddHabitModal({
   visible,
@@ -45,22 +56,83 @@ export function AddHabitModal({
   const insets = useSafeAreaInsets();
 
   const [title, setTitle] = useState("");
-  const [type, setType] = useState<HabitType>("generic");
   const [icon, setIcon] = useState<IconName>("check-circle");
   const [color, setColor] = useState<string>(COLOR_OPTIONS[0] ?? "#0F766E");
+  const [fields, setFields] = useState<HabitField[]>([]);
+  const [hasDailyNote, setHasDailyNote] = useState(true);
+
+  const [editingField, setEditingField] = useState<HabitField | null>(null);
+  const [isNewField, setIsNewField] = useState(false);
 
   useEffect(() => {
     if (visible) {
       setTitle(initial?.title ?? "");
-      setType(initial?.type ?? "generic");
       setIcon(initial?.icon ?? "check-circle");
       setColor(initial?.color ?? COLOR_OPTIONS[0] ?? "#0F766E");
+      setFields(initial?.fields ?? []);
+      setHasDailyNote(initial?.hasDailyNote ?? true);
+      setEditingField(null);
+      setIsNewField(false);
     }
   }, [visible, initial]);
 
+  const applyTemplate = (key: string) => {
+    const tpl = HABIT_TEMPLATES.find((t) => t.key === key);
+    if (!tpl) return;
+    if (!title.trim() && tpl.title) setTitle(tpl.title);
+    setIcon(tpl.icon);
+    setColor(tpl.color);
+    setFields(tpl.fields.map((f) => ({ ...f, id: genId("f-") })));
+    setHasDailyNote(tpl.hasDailyNote ?? true);
+  };
+
   const submit = () => {
     if (!title.trim()) return;
-    onSubmit({ title: title.trim(), type, icon, color });
+    onSubmit({ title: title.trim(), icon, color, fields, hasDailyNote });
+  };
+
+  const startAddField = () => {
+    setEditingField({
+      id: genId("f-"),
+      label: "",
+      type: "number",
+    });
+    setIsNewField(true);
+  };
+
+  const startEditField = (f: HabitField) => {
+    setEditingField({ ...f });
+    setIsNewField(false);
+  };
+
+  const saveField = (f: HabitField) => {
+    if (!f.label.trim()) return;
+    setFields((prev) => {
+      const exists = prev.some((x) => x.id === f.id);
+      if (exists) return prev.map((x) => (x.id === f.id ? f : x));
+      return [...prev, f];
+    });
+    setEditingField(null);
+    setIsNewField(false);
+  };
+
+  const removeField = (id: string) => {
+    setFields((prev) => prev.filter((x) => x.id !== id));
+    setEditingField(null);
+  };
+
+  const moveField = (id: string, dir: -1 | 1) => {
+    setFields((prev) => {
+      const idx = prev.findIndex((x) => x.id === id);
+      if (idx < 0) return prev;
+      const next = idx + dir;
+      if (next < 0 || next >= prev.length) return prev;
+      const clone = [...prev];
+      const tmp = clone[idx]!;
+      clone[idx] = clone[next]!;
+      clone[next] = tmp;
+      return clone;
+    });
   };
 
   return (
@@ -84,157 +156,567 @@ export function AddHabitModal({
           ]}
         >
           <View style={styles.handle} />
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8 }}
-          >
-            <Text style={[styles.title, { color: c.foreground }]}>
-              {initial ? "Maddeyi düzenle" : "Yeni madde"}
-            </Text>
-
-            <Text style={[styles.label, { color: c.mutedForeground }]}>
-              İsim
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: c.muted,
-                  color: c.foreground,
-                  borderColor: c.border,
-                  borderRadius: c.radius - 4,
-                },
-              ]}
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Örn. Sabah namazı"
-              placeholderTextColor={c.mutedForeground}
+          {editingField ? (
+            <FieldForm
+              field={editingField}
+              isNew={isNewField}
+              onCancel={() => {
+                setEditingField(null);
+                setIsNewField(false);
+              }}
+              onSave={saveField}
+              onDelete={
+                isNewField ? undefined : () => removeField(editingField.id)
+              }
             />
+          ) : (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4 }}
+            >
+              <Text style={[styles.title, { color: c.foreground }]}>
+                {initial ? "Maddeyi düzenle" : "Yeni madde"}
+              </Text>
 
-            <Text style={[styles.label, { color: c.mutedForeground }]}>
-              Tür
-            </Text>
-            <View style={styles.typeRow}>
-              {TYPE_ORDER.map((t) => {
-                const active = type === t;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => setType(t)}
-                    style={[
-                      styles.typeChip,
-                      {
-                        backgroundColor: active ? c.primary : c.muted,
-                        borderRadius: c.radius - 6,
-                      },
-                    ]}
+              {!initial ? (
+                <>
+                  <Text
+                    style={[styles.label, { color: c.mutedForeground }]}
                   >
-                    <Text
+                    Şablon
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8, paddingRight: 20 }}
+                    style={{ marginHorizontal: -20, paddingHorizontal: 20 }}
+                  >
+                    {HABIT_TEMPLATES.map((t) => (
+                      <Pressable
+                        key={t.key}
+                        onPress={() => applyTemplate(t.key)}
+                        style={[
+                          styles.tplChip,
+                          { backgroundColor: c.muted, borderRadius: 12 },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.tplIcon,
+                            { backgroundColor: t.color + "1A" },
+                          ]}
+                        >
+                          <Feather
+                            name={t.icon as any}
+                            size={16}
+                            color={t.color}
+                          />
+                        </View>
+                        <Text
+                          style={[styles.tplLabel, { color: c.foreground }]}
+                        >
+                          {t.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </>
+              ) : null}
+
+              <Text style={[styles.label, { color: c.mutedForeground }]}>
+                İsim
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: c.muted,
+                    color: c.foreground,
+                    borderColor: c.border,
+                    borderRadius: c.radius - 4,
+                  },
+                ]}
+                value={title}
+                onChangeText={setTitle}
+                placeholder="Örn. Sabah namazı"
+                placeholderTextColor={c.mutedForeground}
+              />
+
+              <Text style={[styles.label, { color: c.mutedForeground }]}>
+                Simge
+              </Text>
+              <View style={styles.iconGrid}>
+                {ICON_OPTIONS.map((name) => {
+                  const active = icon === name;
+                  return (
+                    <Pressable
+                      key={name}
+                      onPress={() => setIcon(name)}
                       style={[
-                        styles.typeText,
+                        styles.iconCell,
                         {
-                          color: active ? c.primaryForeground : c.foreground,
+                          borderColor: active ? color : c.border,
+                          backgroundColor: active
+                            ? color + "1A"
+                            : "transparent",
+                          borderRadius: 12,
                         },
                       ]}
                     >
-                      {HABIT_TYPE_LABELS[t]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                      <Feather
+                        name={name as any}
+                        size={20}
+                        color={active ? color : c.mutedForeground}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-            <Text style={[styles.label, { color: c.mutedForeground }]}>
-              Simge
-            </Text>
-            <View style={styles.iconGrid}>
-              {ICON_OPTIONS.map((name) => {
-                const active = icon === name;
-                return (
-                  <Pressable
-                    key={name}
-                    onPress={() => setIcon(name)}
-                    style={[
-                      styles.iconCell,
-                      {
-                        borderColor: active ? color : c.border,
-                        backgroundColor: active ? color + "1A" : "transparent",
-                        borderRadius: 12,
-                      },
-                    ]}
-                  >
-                    <Feather
-                      name={name as any}
-                      size={20}
-                      color={active ? color : c.mutedForeground}
+              <Text style={[styles.label, { color: c.mutedForeground }]}>
+                Renk
+              </Text>
+              <View style={styles.colorRow}>
+                {COLOR_OPTIONS.map((col) => {
+                  const active = color === col;
+                  return (
+                    <Pressable
+                      key={col}
+                      onPress={() => setColor(col)}
+                      style={[
+                        styles.colorDot,
+                        {
+                          backgroundColor: col,
+                          borderColor: active ? c.foreground : "transparent",
+                        },
+                      ]}
                     />
-                  </Pressable>
-                );
-              })}
-            </View>
+                  );
+                })}
+              </View>
 
-            <Text style={[styles.label, { color: c.mutedForeground }]}>
-              Renk
-            </Text>
-            <View style={styles.colorRow}>
-              {COLOR_OPTIONS.map((col) => {
-                const active = color === col;
-                return (
-                  <Pressable
-                    key={col}
-                    onPress={() => setColor(col)}
-                    style={[
-                      styles.colorDot,
-                      {
-                        backgroundColor: col,
-                        borderColor: active ? c.foreground : "transparent",
-                      },
-                    ]}
-                  />
-                );
-              })}
-            </View>
-
-            <View style={styles.actions}>
-              {onDelete ? (
+              <View style={styles.fieldsHeader}>
+                <Text style={[styles.label, { color: c.mutedForeground, marginTop: 0 }]}>
+                  Alanlar
+                </Text>
                 <Pressable
-                  onPress={onDelete}
+                  onPress={startAddField}
                   style={({ pressed }) => [
-                    styles.secondaryBtn,
+                    styles.addFieldBtn,
                     {
-                      borderColor: c.border,
-                      borderRadius: c.radius,
+                      backgroundColor: c.muted,
+                      borderRadius: 10,
                       opacity: pressed ? 0.7 : 1,
                     },
                   ]}
                 >
-                  <Feather name="trash-2" size={16} color={c.destructive} />
-                  <Text style={[styles.btnText, { color: c.destructive }]}>
-                    Sil
+                  <Feather name="plus" size={14} color={c.foreground} />
+                  <Text
+                    style={[styles.addFieldText, { color: c.foreground }]}
+                  >
+                    Alan ekle
                   </Text>
                 </Pressable>
-              ) : null}
+              </View>
+
+              {fields.length === 0 ? (
+                <Text
+                  style={[
+                    styles.emptyHint,
+                    {
+                      color: c.mutedForeground,
+                      borderColor: c.border,
+                      borderRadius: c.radius - 4,
+                    },
+                  ]}
+                >
+                  Bu maddeye süre, sayfa, çoklu onay, 1-5 seviye gibi alanlar
+                  ekleyebilirsin. Tamamlama anında bu alanlara kısa veri
+                  girersin.
+                </Text>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  {fields.map((f, idx) => (
+                    <View
+                      key={f.id}
+                      style={[
+                        styles.fieldRow,
+                        {
+                          backgroundColor: c.card,
+                          borderColor: c.border,
+                          borderRadius: c.radius - 4,
+                        },
+                      ]}
+                    >
+                      <Feather
+                        name={FIELD_TYPE_ICONS[f.type] as any}
+                        size={16}
+                        color={c.mutedForeground}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.fieldRowLabel,
+                            { color: c.foreground },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {f.label || "(isimsiz)"}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.fieldRowMeta,
+                            { color: c.mutedForeground },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {fieldMetaText(f)}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => moveField(f.id, -1)}
+                        disabled={idx === 0}
+                        hitSlop={8}
+                        style={({ pressed }) => [
+                          styles.iconBtn,
+                          {
+                            opacity: idx === 0 ? 0.25 : pressed ? 0.5 : 1,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name="chevron-up"
+                          size={18}
+                          color={c.mutedForeground}
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => moveField(f.id, 1)}
+                        disabled={idx === fields.length - 1}
+                        hitSlop={8}
+                        style={({ pressed }) => [
+                          styles.iconBtn,
+                          {
+                            opacity:
+                              idx === fields.length - 1
+                                ? 0.25
+                                : pressed
+                                  ? 0.5
+                                  : 1,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name="chevron-down"
+                          size={18}
+                          color={c.mutedForeground}
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => startEditField(f)}
+                        hitSlop={8}
+                        style={({ pressed }) => [
+                          styles.iconBtn,
+                          { opacity: pressed ? 0.5 : 1 },
+                        ]}
+                      >
+                        <Feather
+                          name="edit-2"
+                          size={16}
+                          color={c.mutedForeground}
+                        />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               <Pressable
-                onPress={submit}
-                disabled={!title.trim()}
-                style={({ pressed }) => [
-                  styles.primaryBtn,
+                onPress={() => setHasDailyNote((v) => !v)}
+                style={[
+                  styles.toggleRow,
                   {
-                    backgroundColor: c.primary,
-                    borderRadius: c.radius,
-                    opacity: !title.trim() ? 0.4 : pressed ? 0.85 : 1,
+                    borderColor: c.border,
+                    borderRadius: c.radius - 4,
+                    marginTop: 16,
                   },
                 ]}
               >
-                <Text style={[styles.btnText, { color: c.primaryForeground }]}>
-                  {initial ? "Güncelle" : "Ekle"}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.toggleTitle, { color: c.foreground }]}>
+                    Günlük not alanı
+                  </Text>
+                  <Text
+                    style={[
+                      styles.toggleSub,
+                      { color: c.mutedForeground },
+                    ]}
+                  >
+                    Tamamlama ekranında her güne kısa bir not yazabilirsin
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.switch,
+                    {
+                      backgroundColor: hasDailyNote ? c.primary : c.muted,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.switchKnob,
+                      {
+                        transform: [{ translateX: hasDailyNote ? 18 : 2 }],
+                        backgroundColor: "#fff",
+                      },
+                    ]}
+                  />
+                </View>
               </Pressable>
-            </View>
-          </ScrollView>
+
+              <View style={styles.actions}>
+                {onDelete ? (
+                  <Pressable
+                    onPress={onDelete}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      {
+                        borderColor: c.border,
+                        borderRadius: c.radius,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <Feather name="trash-2" size={16} color={c.destructive} />
+                    <Text style={[styles.btnText, { color: c.destructive }]}>
+                      Sil
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={submit}
+                  disabled={!title.trim()}
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    {
+                      backgroundColor: c.primary,
+                      borderRadius: c.radius,
+                      opacity: !title.trim() ? 0.4 : pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.btnText, { color: c.primaryForeground }]}
+                  >
+                    {initial ? "Güncelle" : "Ekle"}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          )}
         </View>
       </View>
     </Modal>
+  );
+}
+
+function fieldMetaText(f: HabitField): string {
+  const parts: string[] = [FIELD_TYPE_LABELS[f.type]];
+  if (f.type === "number" && f.unit) parts.push(f.unit);
+  if (f.type === "checklist") parts.push(`${(f.options ?? []).length} seçenek`);
+  if (f.type === "slider") parts.push(`1-${f.max ?? 5}`);
+  return parts.join(" · ");
+}
+
+function FieldForm({
+  field,
+  isNew,
+  onCancel,
+  onSave,
+  onDelete,
+}: {
+  field: HabitField;
+  isNew: boolean;
+  onCancel: () => void;
+  onSave: (f: HabitField) => void;
+  onDelete?: () => void;
+}) {
+  const c = useColors();
+  const [label, setLabel] = useState(field.label);
+  const [type, setType] = useState<FieldType>(field.type);
+  const [unit, setUnit] = useState(field.unit ?? "");
+  const [optionsText, setOptionsText] = useState(
+    (field.options ?? []).join(", "),
+  );
+  const [maxText, setMaxText] = useState(String(field.max ?? 5));
+
+  const inputStyle = {
+    backgroundColor: c.muted,
+    color: c.foreground,
+    borderColor: c.border,
+    borderRadius: c.radius - 4,
+  };
+
+  const submit = () => {
+    if (!label.trim()) return;
+    const out: HabitField = { id: field.id, label: label.trim(), type };
+    if (type === "number" && unit.trim()) out.unit = unit.trim();
+    if (type === "checklist") {
+      const opts = optionsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      out.options = opts.length > 0 ? opts : ["Seçenek 1"];
+    }
+    if (type === "slider") {
+      const n = parseInt(maxText, 10);
+      out.max = !Number.isNaN(n) && n >= 2 && n <= 10 ? n : 5;
+    }
+    onSave(out);
+  };
+
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4 }}
+    >
+      <View style={styles.fieldFormHeader}>
+        <Pressable onPress={onCancel} hitSlop={8}>
+          <Feather name="chevron-left" size={22} color={c.foreground} />
+        </Pressable>
+        <Text style={[styles.title, { color: c.foreground, marginBottom: 0 }]}>
+          {isNew ? "Alan ekle" : "Alanı düzenle"}
+        </Text>
+        <View style={{ width: 22 }} />
+      </View>
+
+      <Text style={[styles.label, { color: c.mutedForeground }]}>İsim</Text>
+      <TextInput
+        style={[styles.input, inputStyle]}
+        value={label}
+        onChangeText={setLabel}
+        placeholder="Örn. Süre"
+        placeholderTextColor={c.mutedForeground}
+      />
+
+      <Text style={[styles.label, { color: c.mutedForeground }]}>Tip</Text>
+      <View style={styles.typeGrid}>
+        {FIELD_TYPES.map((t) => {
+          const active = type === t;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => setType(t)}
+              style={[
+                styles.typeCard,
+                {
+                  backgroundColor: active ? c.primary : c.card,
+                  borderColor: active ? c.primary : c.border,
+                  borderRadius: c.radius - 4,
+                },
+              ]}
+            >
+              <Feather
+                name={FIELD_TYPE_ICONS[t] as any}
+                size={16}
+                color={active ? c.primaryForeground : c.foreground}
+              />
+              <Text
+                style={[
+                  styles.typeCardText,
+                  { color: active ? c.primaryForeground : c.foreground },
+                ]}
+              >
+                {FIELD_TYPE_LABELS[t]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {type === "number" ? (
+        <>
+          <Text style={[styles.label, { color: c.mutedForeground }]}>
+            Birim (opsiyonel)
+          </Text>
+          <TextInput
+            style={[styles.input, inputStyle]}
+            value={unit}
+            onChangeText={setUnit}
+            placeholder="dk, sayfa, km..."
+            placeholderTextColor={c.mutedForeground}
+          />
+        </>
+      ) : null}
+
+      {type === "checklist" ? (
+        <>
+          <Text style={[styles.label, { color: c.mutedForeground }]}>
+            Seçenekler (virgülle ayır)
+          </Text>
+          <TextInput
+            style={[styles.input, styles.multiline, inputStyle]}
+            value={optionsText}
+            onChangeText={setOptionsText}
+            placeholder="Sabah, Öğle, İkindi, Akşam, Yatsı"
+            placeholderTextColor={c.mutedForeground}
+            multiline
+          />
+        </>
+      ) : null}
+
+      {type === "slider" ? (
+        <>
+          <Text style={[styles.label, { color: c.mutedForeground }]}>
+            En yüksek değer (2-10)
+          </Text>
+          <TextInput
+            style={[styles.input, inputStyle]}
+            value={maxText}
+            onChangeText={setMaxText}
+            keyboardType="number-pad"
+            placeholder="5"
+            placeholderTextColor={c.mutedForeground}
+          />
+        </>
+      ) : null}
+
+      <View style={styles.actions}>
+        {onDelete ? (
+          <Pressable
+            onPress={onDelete}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              {
+                borderColor: c.border,
+                borderRadius: c.radius,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Feather name="trash-2" size={16} color={c.destructive} />
+            <Text style={[styles.btnText, { color: c.destructive }]}>Sil</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={submit}
+          disabled={!label.trim()}
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            {
+              backgroundColor: c.primary,
+              borderRadius: c.radius,
+              opacity: !label.trim() ? 0.4 : pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.btnText, { color: c.primaryForeground }]}>
+            Kaydet
+          </Text>
+        </Pressable>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -245,7 +727,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   backdropPress: { ...StyleSheet.absoluteFillObject },
-  sheet: { maxHeight: "92%", paddingTop: 8 },
+  sheet: { maxHeight: "94%", paddingTop: 8 },
   handle: {
     width: 36,
     height: 4,
@@ -258,7 +740,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontFamily: "Inter_700Bold",
-    marginBottom: 16,
+    marginBottom: 8,
   },
   label: {
     fontSize: 12,
@@ -275,23 +757,95 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },
-  typeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  typeChip: { paddingHorizontal: 12, paddingVertical: 8 },
-  typeText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  multiline: { minHeight: 70, textAlignVertical: "top" },
+  tplChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  tplIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tplLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   iconCell: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
   },
   colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   colorDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 3,
+  },
+  fieldsHeader: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  addFieldBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  addFieldText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  emptyHint: {
+    borderWidth: 1,
+    borderStyle: "dashed",
+    padding: 12,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+  },
+  fieldRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  fieldRowLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  fieldRowMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  iconBtn: { padding: 4 },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderWidth: 1,
+  },
+  toggleTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  toggleSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  switch: {
+    width: 38,
+    height: 22,
+    borderRadius: 11,
+    justifyContent: "center",
+  },
+  switchKnob: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
   },
   actions: {
     flexDirection: "row",
@@ -314,4 +868,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  fieldFormHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  typeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  typeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    minWidth: "48%",
+  },
+  typeCardText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 });

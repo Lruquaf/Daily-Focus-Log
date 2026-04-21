@@ -4,7 +4,7 @@ import React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
-import type { Habit, HabitEntry } from "@/types/habit";
+import type { Habit, HabitEntry, HabitField } from "@/types/habit";
 
 interface Props {
   habit: Habit;
@@ -13,19 +13,43 @@ interface Props {
   onPress: () => void;
 }
 
-function entrySummary(habit: Habit, entry?: HabitEntry): string | null {
+function summarizeField(f: HabitField, v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (f.type === "number") {
+    const n = typeof v === "number" ? v : parseFloat(String(v));
+    if (Number.isNaN(n)) return null;
+    return `${n}${f.unit ? " " + f.unit : ""}`;
+  }
+  if (f.type === "text" || f.type === "longText") {
+    const s = String(v).trim();
+    return s.length > 0 ? s : null;
+  }
+  if (f.type === "checkbox") {
+    return v ? f.label : null;
+  }
+  if (f.type === "checklist") {
+    const arr = Array.isArray(v) ? (v as string[]) : [];
+    if (arr.length === 0) return null;
+    const total = (f.options ?? []).length;
+    return `${f.label}: ${arr.length}/${total}`;
+  }
+  if (f.type === "slider") {
+    const n = typeof v === "number" ? v : 0;
+    if (n <= 0) return null;
+    return `${f.label} ${n}/${f.max ?? 5}`;
+  }
+  return null;
+}
+
+export function entrySummary(habit: Habit, entry?: HabitEntry): string | null {
   if (!entry) return null;
   const parts: string[] = [];
-  if (habit.type === "reading") {
-    if (entry.durationMin) parts.push(`${entry.durationMin} dk`);
-    if (entry.pages) parts.push(`${entry.pages} sayfa`);
-    if (entry.content) parts.push(entry.content);
-  } else if (habit.type === "technical") {
-    if (entry.topic) parts.push(entry.topic);
-    if (entry.durationMin) parts.push(`${entry.durationMin} dk`);
-  } else {
-    if (entry.note) parts.push(entry.note);
+  for (const f of habit.fields) {
+    const v = entry.values?.[f.id];
+    const s = summarizeField(f, v);
+    if (s) parts.push(s);
   }
+  if (entry.note) parts.push(entry.note);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
@@ -100,7 +124,9 @@ export function HabitRow({ habit, entry, onToggle, onPress }: Props) {
         accessibilityRole="checkbox"
         accessibilityState={{ checked: done }}
       >
-        {done ? <Feather name="check" size={18} color={c.primaryForeground} /> : null}
+        {done ? (
+          <Feather name="check" size={18} color={c.primaryForeground} />
+        ) : null}
       </Pressable>
     </Pressable>
   );

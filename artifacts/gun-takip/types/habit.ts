@@ -1,37 +1,88 @@
-export type HabitType = "reading" | "technical" | "worship" | "generic";
+export type FieldType =
+  | "number"
+  | "text"
+  | "longText"
+  | "checkbox"
+  | "checklist"
+  | "slider";
 
 export type IconName =
+  | "check-circle"
   | "book-open"
+  | "book"
+  | "bookmark"
   | "code"
   | "moon"
-  | "check-circle"
+  | "sun"
+  | "sunrise"
+  | "sunset"
   | "edit-3"
   | "feather"
   | "heart"
   | "activity"
   | "coffee"
-  | "sun"
   | "droplet"
-  | "star";
+  | "star"
+  | "target"
+  | "headphones"
+  | "monitor"
+  | "dollar-sign"
+  | "pen-tool"
+  | "briefcase"
+  | "smile"
+  | "music"
+  | "camera"
+  | "wind"
+  | "award"
+  | "clock"
+  | "calendar"
+  | "message-circle"
+  | "mic"
+  | "globe"
+  | "gift"
+  | "home"
+  | "map-pin"
+  | "shopping-bag"
+  | "watch"
+  | "zap"
+  | "thermometer"
+  | "cloud"
+  | "umbrella"
+  | "compass";
+
+export interface HabitField {
+  id: string;
+  label: string;
+  type: FieldType;
+  unit?: string;
+  placeholder?: string;
+  options?: string[];
+  max?: number;
+}
+
+export type FieldValue = number | string | boolean | string[];
 
 export interface Habit {
   id: string;
   title: string;
-  type: HabitType;
   icon: IconName;
   color: string;
   createdAt: number;
+  fields: HabitField[];
+  hasDailyNote?: boolean;
   archived?: boolean;
 }
 
 export interface HabitEntry {
   done: boolean;
+  values?: Record<string, FieldValue>;
+  note?: string;
+  loggedAt?: number;
+  // Legacy fields (kept for migration loading only)
   durationMin?: number;
   pages?: number;
   content?: string;
   topic?: string;
-  note?: string;
-  loggedAt?: number;
 }
 
 export interface DailyPlan {

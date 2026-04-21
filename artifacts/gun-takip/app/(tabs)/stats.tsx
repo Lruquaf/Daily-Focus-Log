@@ -17,12 +17,18 @@ import type { DailyPlan, Habit } from "@/types/habit";
 
 type Range = "week" | "month";
 
+interface NumericTotal {
+  fieldId: string;
+  label: string;
+  unit?: string;
+  total: number;
+}
+
 interface HabitStat {
   habit: Habit;
   doneDays: number;
   plannedDays: number;
-  totalDuration: number;
-  totalPages: number;
+  numerics: NumericTotal[];
   streak: number;
 }
 
@@ -35,8 +41,17 @@ function buildStats(
     .map((habit) => {
       let doneDays = 0;
       let plannedDays = 0;
-      let totalDuration = 0;
-      let totalPages = 0;
+      const numericMap = new Map<string, NumericTotal>();
+      for (const f of habit.fields) {
+        if (f.type === "number") {
+          numericMap.set(f.id, {
+            fieldId: f.id,
+            label: f.label,
+            unit: f.unit,
+            total: 0,
+          });
+        }
+      }
       for (const d of days) {
         const plan = plans[d];
         if (!plan) continue;
@@ -44,8 +59,14 @@ function buildStats(
         const e = plan.entries[habit.id];
         if (e?.done) {
           doneDays++;
-          if (e.durationMin) totalDuration += e.durationMin;
-          if (e.pages) totalPages += e.pages;
+          if (e.values) {
+            for (const [fid, v] of Object.entries(e.values)) {
+              const target = numericMap.get(fid);
+              if (target && typeof v === "number") {
+                target.total += v;
+              }
+            }
+          }
         }
       }
       let streak = 0;
@@ -58,12 +79,22 @@ function buildStats(
         habit,
         doneDays,
         plannedDays,
-        totalDuration,
-        totalPages,
+        numerics: Array.from(numericMap.values()).filter((n) => n.total > 0),
         streak,
       };
     })
     .sort((a, b) => b.doneDays - a.doneDays);
+}
+
+function formatNumeric(n: NumericTotal): string {
+  const v = n.total;
+  if (n.unit === "dk") {
+    if (v < 60) return `${v}dk ${n.label}`;
+    const h = Math.floor(v / 60);
+    const m = v % 60;
+    return m === 0 ? `${h}sa ${n.label}` : `${h}sa ${m}dk ${n.label}`;
+  }
+  return `${v}${n.unit ? " " + n.unit : ""} ${n.label}`;
 }
 
 export default function StatsScreen() {
@@ -88,17 +119,25 @@ export default function StatsScreen() {
       const plan = state.plans[d];
       if (!plan) continue;
       const dayDone = Object.values(plan.entries).filter((e) => e.done).length;
-      const dayDuration = Object.values(plan.entries).reduce(
-        (sum, e) => sum + (e.durationMin ?? 0),
-        0,
-      );
+      let dayDuration = 0;
+      for (const [hid, entry] of Object.entries(plan.entries)) {
+        if (!entry.values) continue;
+        const habit = state.habits.find((h) => h.id === hid);
+        if (!habit) continue;
+        for (const f of habit.fields) {
+          if (f.type === "number" && f.unit === "dk") {
+            const v = entry.values[f.id];
+            if (typeof v === "number") dayDuration += v;
+          }
+        }
+      }
       totalDone += dayDone;
       totalPlanned += plan.habitIds.length;
       totalDuration += dayDuration;
       if (dayDone > 0) activeDays++;
     }
     return { totalDone, totalPlanned, totalDuration, activeDays };
-  }, [state.plans, days]);
+  }, [state.plans, state.habits, days]);
 
   const dailyBars = useMemo(() => {
     return days.map((d) => {
@@ -175,7 +214,7 @@ export default function StatsScreen() {
           <StatCard
             label="Toplam süre"
             value={formatMinutes(totals.totalDuration)}
-            sub="Okuma + teknik"
+            sub="Süre alanları"
             color={c.success}
           />
         </View>
@@ -186,7 +225,11 @@ export default function StatsScreen() {
         <View
           style={[
             styles.chartCard,
-            { backgroundColor: c.card, borderColor: c.border, borderRadius: c.radius },
+            {
+              backgroundColor: c.card,
+              borderColor: c.border,
+              borderRadius: c.radius,
+            },
           ]}
         >
           <View style={styles.chartRow}>
@@ -200,28 +243,19 @@ export default function StatsScreen() {
                     <View
                       style={[
                         styles.barPlanned,
-                        {
-                          height: `${hPlanned}%`,
-                          backgroundColor: c.muted,
-                        },
+                        { height: `${hPlanned}%`, backgroundColor: c.muted },
                       ]}
                     />
                     <View
                       style={[
                         styles.barDone,
-                        {
-                          height: `${hDone}%`,
-                          backgroundColor: c.primary,
-                        },
+                        { height: `${hDone}%`, backgroundColor: c.primary },
                       ]}
                     />
                   </View>
                   {range === "week" || idx % 5 === 0 ? (
                     <Text
-                      style={[
-                        styles.barLabel,
-                        { color: c.mutedForeground },
-                      ]}
+                      style={[styles.barLabel, { color: c.mutedForeground }]}
                     >
                       {range === "week" ? shortDay(dt) : dt.getDate()}
                     </Text>
@@ -295,10 +329,9 @@ export default function StatsScreen() {
                         ]}
                       >
                         {s.doneDays} gün tamamlandı
-                        {s.totalDuration > 0
-                          ? ` · ${formatMinutes(s.totalDuration)}`
+                        {s.numerics.length > 0
+                          ? " · " + s.numerics.map(formatNumeric).join(" · ")
                           : ""}
-                        {s.totalPages > 0 ? ` · ${s.totalPages} sayfa` : ""}
                       </Text>
                     </View>
                     <Text style={[styles.ratio, { color: c.foreground }]}>
@@ -311,10 +344,7 @@ export default function StatsScreen() {
                     <View
                       style={[
                         styles.progressFill,
-                        {
-                          width: `${ratio}%`,
-                          backgroundColor: s.habit.color,
-                        },
+                        { width: `${ratio}%`, backgroundColor: s.habit.color },
                       ]}
                     />
                   </View>
@@ -352,7 +382,11 @@ function StatCard({
     <View
       style={[
         styles.statCard,
-        { backgroundColor: c.card, borderColor: c.border, borderRadius: c.radius },
+        {
+          backgroundColor: c.card,
+          borderColor: c.border,
+          borderRadius: c.radius,
+        },
       ]}
     >
       <Text style={[styles.statLabel, { color: c.mutedForeground }]}>
@@ -379,11 +413,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     marginBottom: 4,
   },
-  title: {
-    fontSize: 32,
-    fontFamily: "Inter_700Bold",
-    marginBottom: 16,
-  },
+  title: { fontSize: 32, fontFamily: "Inter_700Bold", marginBottom: 16 },
   rangeRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
   rangeChip: { paddingHorizontal: 14, paddingVertical: 8 },
   rangeText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
@@ -444,11 +474,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     gap: 10,
   },
-  habitStatHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
+  habitStatHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   iconBox: {
     width: 36,
     height: 36,
@@ -466,11 +492,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressFill: { height: "100%" },
-  streakRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
+  streakRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   streakText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   emptyCard: {
     padding: 24,

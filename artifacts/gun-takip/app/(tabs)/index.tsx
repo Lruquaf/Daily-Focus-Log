@@ -21,7 +21,7 @@ import type { Habit, HabitEntry } from "@/types/habit";
 export default function TodayScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { state, todayPlan, setEntry, toggleInPlan } = useHabits();
+  const { state, todayPlan, setEntry, removeEntry } = useHabits();
 
   const [editing, setEditing] = useState<Habit | null>(null);
 
@@ -150,11 +150,7 @@ export default function TodayScreen() {
         onDelete={
           editing && todayPlan.entries[editing.id]
             ? () => {
-                if (editing) {
-                  setEntry(date, editing.id, { done: false });
-                  toggleInPlan(date, editing.id);
-                  toggleInPlan(date, editing.id);
-                }
+                if (editing) removeEntry(date, editing.id);
                 setEditing(null);
               }
             : undefined
