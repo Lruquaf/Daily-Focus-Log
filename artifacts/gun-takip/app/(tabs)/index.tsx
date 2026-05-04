@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EntryModal } from "@/components/EntryModal";
-import { HabitRow } from "@/components/HabitRow";
+import { SwipeableHabitRow } from "@/components/SwipeableHabitRow";
 import { useHabits } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
 import { formatDateLong, todayKey } from "@/lib/date";
@@ -73,21 +73,26 @@ export default function TodayScreen() {
           </View>
           <View style={styles.percentBox}>
             <Text style={[styles.percent, { color: c.primary }]}>{pct}%</Text>
-            <View
-              style={[styles.progressTrack, { backgroundColor: c.muted }]}
-            >
+            <View style={[styles.progressTrack, { backgroundColor: c.muted }]}>
               <View
                 style={[
                   styles.progressFill,
-                  {
-                    backgroundColor: c.primary,
-                    width: `${pct}%`,
-                  },
+                  { backgroundColor: c.primary, width: `${pct}%` },
                 ]}
               />
             </View>
           </View>
         </View>
+
+        {/* Swipe hint — only on native */}
+        {total > 0 && Platform.OS !== "web" ? (
+          <View style={styles.swipeHint}>
+            <Feather name="chevrons-right" size={13} color={c.mutedForeground} />
+            <Text style={[styles.swipeHintText, { color: c.mutedForeground }]}>
+              Hızlı tamamlamak için sağa kaydır
+            </Text>
+          </View>
+        ) : null}
 
         {total === 0 ? (
           <View
@@ -123,7 +128,7 @@ export default function TodayScreen() {
         ) : (
           <View style={{ gap: 10, marginTop: 16 }}>
             {habits.map((h) => (
-              <HabitRow
+              <SwipeableHabitRow
                 key={h.id}
                 habit={h}
                 entry={todayPlan.entries[h.id]}
@@ -198,6 +203,17 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressFill: { height: "100%" },
+  swipeHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 10,
+    marginBottom: -4,
+  },
+  swipeHintText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
   emptyCard: {
     marginTop: 24,
     padding: 24,

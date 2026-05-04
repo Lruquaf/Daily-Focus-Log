@@ -13,6 +13,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddHabitModal } from "@/components/AddHabitModal";
+import { DataManagementSheet } from "@/components/DataManagementSheet";
+import { SortableHabitList } from "@/components/SortableHabitList";
 import { useHabits } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
 import { todayKey } from "@/lib/date";
@@ -21,14 +23,21 @@ import type { Habit } from "@/types/habit";
 export default function PlanScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { state, todayPlan, toggleInPlan, addHabit, updateHabit, deleteHabit } =
-    useHabits();
+  const {
+    sortedHabits,
+    todayPlan,
+    toggleInPlan,
+    addHabit,
+    updateHabit,
+    deleteHabit,
+    reorderHabits,
+  } = useHabits();
 
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Habit | null>(null);
+  const [showData, setShowData] = useState(false);
 
   const date = todayKey();
-  const habits = [...state.habits].sort((a, b) => a.createdAt - b.createdAt);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 100 : insets.bottom + 90;
@@ -60,18 +69,40 @@ export default function PlanScreen() {
           paddingHorizontal: 20,
         }}
         showsVerticalScrollIndicator={false}
+        // Disable scroll while drag is in progress (handled inside SortableHabitList)
+        scrollEventThrottle={16}
       >
-        <Text style={[styles.eyebrow, { color: c.mutedForeground }]}>
-          GÜNÜ PLANLA
-        </Text>
-        <Text style={[styles.title, { color: c.foreground }]}>
-          Bugün hangi maddelere odaklanacaksın?
-        </Text>
+        {/* Header row */}
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.eyebrow, { color: c.mutedForeground }]}>
+              GÜNÜ PLANLA
+            </Text>
+            <Text style={[styles.title, { color: c.foreground }]}>
+              Bugün odaklanacakların
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => setShowData(true)}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.dataBtn,
+              {
+                backgroundColor: c.muted,
+                borderRadius: c.radius - 4,
+                opacity: pressed ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Feather name="database" size={16} color={c.mutedForeground} />
+          </Pressable>
+        </View>
+
         <Text style={[styles.subtitle, { color: c.mutedForeground }]}>
-          Maddeleri seçerek bugünün listesine ekle. İstediğin alanlarla yeni
-          madde de oluşturabilirsin.
+          Maddeleri seçerek bugünün listesine ekle. Uzun basarak sırala.
         </Text>
 
+        {/* Add button */}
         <Pressable
           onPress={() => setAdding(true)}
           style={({ pressed }) => [
@@ -89,104 +120,45 @@ export default function PlanScreen() {
           </Text>
         </Pressable>
 
-        <View style={{ gap: 8, marginTop: 20 }}>
-          {habits.map((h) => {
-            const selected = todayPlan.habitIds.includes(h.id);
-            return (
-              <View
-                key={h.id}
-                style={[
-                  styles.row,
-                  {
-                    backgroundColor: c.card,
-                    borderColor: selected ? h.color : c.border,
-                    borderRadius: c.radius,
-                    borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-                  },
-                ]}
-              >
-                <Pressable
-                  onPress={() => {
-                    if (Platform.OS !== "web") {
-                      Haptics.selectionAsync().catch(() => {});
-                    }
-                    toggleInPlan(date, h.id);
-                  }}
-                  style={styles.rowMain}
-                >
-                  <View
-                    style={[
-                      styles.iconBox,
-                      { backgroundColor: h.color + "1A" },
-                    ]}
-                  >
-                    <Feather name={h.icon as any} size={20} color={h.color} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[styles.rowTitle, { color: c.foreground }]}
-                      numberOfLines={1}
-                    >
-                      {h.title}
-                    </Text>
-                    {h.fields.length > 0 || h.hasDailyNote ? (
-                      <Text
-                        style={[styles.rowMeta, { color: c.mutedForeground }]}
-                        numberOfLines={1}
-                      >
-                        {h.fields.length > 0
-                          ? `${h.fields.length} alan`
-                          : ""}
-                        {h.fields.length > 0 && h.hasDailyNote ? " · " : ""}
-                        {h.hasDailyNote ? "günlük not" : ""}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <View
-                    style={[
-                      styles.toggleBox,
-                      {
-                        borderColor: selected ? h.color : c.border,
-                        backgroundColor: selected ? h.color : "transparent",
-                      },
-                    ]}
-                  >
-                    {selected ? (
-                      <Feather name="check" size={14} color="#fff" />
-                    ) : null}
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => setEditing(h)}
-                  hitSlop={10}
-                  style={({ pressed }) => [
-                    styles.editBtn,
-                    { opacity: pressed ? 0.5 : 1 },
-                  ]}
-                >
-                  <Feather
-                    name="more-horizontal"
-                    size={18}
-                    color={c.mutedForeground}
-                  />
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-
-        {state.habits.length === 0 ? (
-          <View
-            style={[
-              styles.emptyCard,
-              { borderColor: c.border, borderRadius: c.radius },
-            ]}
-          >
-            <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
-              Henüz hiç madde eklenmedi.
+        {/* Drag hint */}
+        {sortedHabits.length > 1 && Platform.OS !== "web" ? (
+          <View style={styles.dragHint}>
+            <Feather name="menu" size={13} color={c.mutedForeground} />
+            <Text style={[styles.dragHintText, { color: c.mutedForeground }]}>
+              Sıralamak için ☰ simgesine uzun bas ve sürükle
             </Text>
           </View>
         ) : null}
+
+        {/* Sortable list */}
+        <View style={{ marginTop: 16 }}>
+          {sortedHabits.length > 0 ? (
+            <SortableHabitList
+              habits={sortedHabits}
+              selectedIds={todayPlan.habitIds}
+              onToggle={(id) => {
+                if (Platform.OS !== "web") {
+                  Haptics.selectionAsync().catch(() => {});
+                }
+                toggleInPlan(date, id);
+              }}
+              onEdit={(h) => setEditing(h)}
+              onReorder={reorderHabits}
+            />
+          ) : (
+            <View
+              style={[
+                styles.emptyCard,
+                { borderColor: c.border, borderRadius: c.radius },
+              ]}
+            >
+              <Feather name="plus-circle" size={28} color={c.mutedForeground} />
+              <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
+                Henüz hiç madde eklenmedi.{"\n"}"Yeni madde" ile başla.
+              </Text>
+            </View>
+          )}
+        </View>
       </ScrollView>
 
       <AddHabitModal
@@ -207,12 +179,23 @@ export default function PlanScreen() {
         }}
         onDelete={editing ? () => handleDelete(editing) : undefined}
       />
+
+      <DataManagementSheet
+        visible={showData}
+        onClose={() => setShowData(false)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 0,
+  },
   eyebrow: {
     fontSize: 11,
     fontFamily: "Inter_600SemiBold",
@@ -222,12 +205,19 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontFamily: "Inter_700Bold",
-    marginBottom: 8,
+  },
+  dataBtn: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 20,
   },
   subtitle: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
     lineHeight: 20,
+    marginTop: 6,
     marginBottom: 16,
   },
   addBtn: {
@@ -236,42 +226,31 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 12,
-    marginTop: 8,
+    marginTop: 4,
   },
   addBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  row: { flexDirection: "row", alignItems: "center" },
-  rowMain: {
-    flex: 1,
+  dragHint: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingLeft: 12,
+    gap: 5,
+    marginTop: 10,
+    marginBottom: -4,
   },
-  iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
+  dragHintText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
   },
-  rowTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  rowMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
-  toggleBox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  editBtn: { paddingHorizontal: 14, paddingVertical: 16 },
   emptyCard: {
-    marginTop: 24,
-    padding: 24,
+    padding: 32,
     borderWidth: 1,
     borderStyle: "dashed",
     alignItems: "center",
+    gap: 12,
   },
-  emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 22,
+  },
 });

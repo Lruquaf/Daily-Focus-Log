@@ -94,4 +94,5 @@ export interface DailyPlan {
 export interface AppState {
   habits: Habit[];
   plans: Record<string, DailyPlan>;
+  habitOrder?: string[];
 }

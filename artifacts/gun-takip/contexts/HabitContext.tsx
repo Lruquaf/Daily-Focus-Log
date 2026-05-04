@@ -187,6 +187,7 @@ interface HabitContextValue {
   state: AppState;
   ready: boolean;
   todayPlan: DailyPlan;
+  sortedHabits: Habit[];
   getPlan: (date: string) => DailyPlan;
   addHabit: (
     h: Omit<Habit, "id" | "createdAt"> & Partial<Pick<Habit, "id">>,
@@ -197,6 +198,9 @@ interface HabitContextValue {
   toggleInPlan: (date: string, habitId: string) => void;
   setEntry: (date: string, habitId: string, entry: HabitEntry) => void;
   removeEntry: (date: string, habitId: string) => void;
+  reorderHabits: (orderedIds: string[]) => void;
+  exportData: () => string;
+  importData: (json: string) => boolean;
   resetAll: () => Promise<void>;
 }
 
@@ -235,7 +239,7 @@ function migrateState(raw: unknown): AppState {
       };
     }
   }
-  return { habits, plans };
+  return { habits, plans, habitOrder: (obj as any).habitOrder };
 }
 
 function migrateHabit(h: any): Habit {
@@ -352,6 +356,38 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
 
   const todayPlan = useMemo(() => getPlan(todayKey()), [getPlan]);
 
+  const sortedHabits = useMemo<Habit[]>(() => {
+    const order = state.habitOrder;
+    const active = state.habits.filter((h) => !h.archived);
+    if (order && order.length > 0) {
+      const ordered = order
+        .map((id) => active.find((h) => h.id === id))
+        .filter((h): h is Habit => !!h);
+      const rest = active.filter((h) => !order.includes(h.id));
+      return [...ordered, ...rest];
+    }
+    return [...active].sort((a, b) => a.createdAt - b.createdAt);
+  }, [state.habits, state.habitOrder]);
+
+  const reorderHabits = useCallback((orderedIds: string[]) => {
+    setState((s) => ({ ...s, habitOrder: orderedIds }));
+  }, []);
+
+  const exportData = useCallback((): string => {
+    return JSON.stringify(state, null, 2);
+  }, [state]);
+
+  const importData = useCallback((json: string): boolean => {
+    try {
+      const parsed = JSON.parse(json);
+      const migrated = migrateState(parsed);
+      setState(migrated);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const addHabit: HabitContextValue["addHabit"] = useCallback((h) => {
     const habit: Habit = {
       id: h.id ?? genId(),
@@ -466,6 +502,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       state,
       ready,
       todayPlan,
+      sortedHabits,
       getPlan,
       addHabit,
       updateHabit,
@@ -474,12 +511,16 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       toggleInPlan,
       setEntry,
       removeEntry,
+      reorderHabits,
+      exportData,
+      importData,
       resetAll,
     }),
     [
       state,
       ready,
       todayPlan,
+      sortedHabits,
       getPlan,
       addHabit,
       updateHabit,
@@ -488,6 +529,9 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       toggleInPlan,
       setEntry,
       removeEntry,
+      reorderHabits,
+      exportData,
+      importData,
       resetAll,
     ],
   );
