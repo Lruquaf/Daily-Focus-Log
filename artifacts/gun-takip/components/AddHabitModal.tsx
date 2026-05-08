@@ -63,6 +63,7 @@ export function AddHabitModal({
 
   const [editingField, setEditingField] = useState<HabitField | null>(null);
   const [isNewField, setIsNewField] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -73,6 +74,7 @@ export function AddHabitModal({
       setHasDailyNote(initial?.hasDailyNote ?? true);
       setEditingField(null);
       setIsNewField(false);
+      setConfirmDelete(false);
     }
   }, [visible, initial]);
 
@@ -475,44 +477,70 @@ export function AddHabitModal({
                 </View>
               </Pressable>
 
-              <View style={styles.actions}>
-                {onDelete ? (
+              {confirmDelete ? (
+                <View
+                  style={[
+                    styles.confirmBox,
+                    { backgroundColor: c.destructive + "15", borderColor: c.destructive + "40", borderRadius: c.radius },
+                  ]}
+                >
+                  <Feather name="alert-triangle" size={16} color={c.destructive} />
+                  <Text style={[styles.confirmText, { color: c.destructive }]}>
+                    Bu madde silinsin mi? Geçmiş veriler de silinir.
+                  </Text>
+                  <View style={styles.confirmActions}>
+                    <Pressable
+                      onPress={() => setConfirmDelete(false)}
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        { borderColor: c.border, borderRadius: c.radius, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: c.foreground }]}>Vazgeç</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={onDelete}
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        { backgroundColor: c.destructive, borderRadius: c.radius, opacity: pressed ? 0.8 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: "#fff" }]}>Evet, Sil</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.actions}>
+                  {onDelete ? (
+                    <Pressable
+                      onPress={() => setConfirmDelete(true)}
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        { borderColor: c.border, borderRadius: c.radius, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Feather name="trash-2" size={16} color={c.destructive} />
+                      <Text style={[styles.btnText, { color: c.destructive }]}>Sil</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
-                    onPress={onDelete}
+                    onPress={submit}
+                    disabled={!title.trim()}
                     style={({ pressed }) => [
-                      styles.secondaryBtn,
+                      styles.primaryBtn,
                       {
-                        borderColor: c.border,
+                        backgroundColor: c.primary,
                         borderRadius: c.radius,
-                        opacity: pressed ? 0.7 : 1,
+                        opacity: !title.trim() ? 0.4 : pressed ? 0.85 : 1,
                       },
                     ]}
                   >
-                    <Feather name="trash-2" size={16} color={c.destructive} />
-                    <Text style={[styles.btnText, { color: c.destructive }]}>
-                      Sil
+                    <Text style={[styles.btnText, { color: c.primaryForeground }]}>
+                      {initial ? "Güncelle" : "Ekle"}
                     </Text>
                   </Pressable>
-                ) : null}
-                <Pressable
-                  onPress={submit}
-                  disabled={!title.trim()}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    {
-                      backgroundColor: c.primary,
-                      borderRadius: c.radius,
-                      opacity: !title.trim() ? 0.4 : pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[styles.btnText, { color: c.primaryForeground }]}
-                  >
-                    {initial ? "Güncelle" : "Ekle"}
-                  </Text>
-                </Pressable>
-              </View>
+                </View>
+              )}
             </ScrollView>
           )}
         </View>
@@ -868,6 +896,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  confirmBox: {
+    marginTop: 24,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+  },
+  confirmText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 18,
+  },
+  confirmActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
   fieldFormHeader: {
     flexDirection: "row",
     alignItems: "center",

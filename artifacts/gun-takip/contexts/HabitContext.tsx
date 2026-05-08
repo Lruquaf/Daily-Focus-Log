@@ -750,8 +750,10 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
         };
       }
       return {
+        ...s,
         habits: s.habits.filter((h) => h.id !== id),
         plans,
+        habitOrder: s.habitOrder?.filter((x) => x !== id),
       };
     });
   }, []);

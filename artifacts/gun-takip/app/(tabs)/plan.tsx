@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -43,21 +42,8 @@ export default function PlanScreen() {
   const bottomPad = Platform.OS === "web" ? 100 : insets.bottom + 90;
 
   const handleDelete = (h: Habit) => {
-    Alert.alert(
-      "Sil",
-      `"${h.title}" silinsin mi? Geçmiş kayıtlardaki bu maddeye ait veriler de silinir.`,
-      [
-        { text: "Vazgeç", style: "cancel" },
-        {
-          text: "Sil",
-          style: "destructive",
-          onPress: () => {
-            deleteHabit(h.id);
-            setEditing(null);
-          },
-        },
-      ],
-    );
+    deleteHabit(h.id);
+    setEditing(null);
   };
 
   return (
