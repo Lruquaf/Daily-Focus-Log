@@ -96,3 +96,10 @@ export interface AppState {
   plans: Record<string, DailyPlan>;
   habitOrder?: string[];
 }
+
+export interface ProfileMeta {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}

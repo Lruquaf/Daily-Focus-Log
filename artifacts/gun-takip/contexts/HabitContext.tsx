@@ -17,9 +17,19 @@ import type {
   HabitEntry,
   HabitField,
   IconName,
+  ProfileMeta,
 } from "@/types/habit";
 
-const STORAGE_KEY = "@gun-takip/state-v1";
+// Legacy key (read-only for migration)
+const V1_KEY = "@gun-takip/state-v1";
+// V2 profile storage
+const V2_INDEX_KEY = "@gun-takip/v2/index";
+const V2_PROFILE_KEY = (id: string) => `@gun-takip/v2/profile/${id}`;
+
+interface V2Index {
+  activeId: string;
+  profiles: ProfileMeta[];
+}
 
 export interface HabitTemplate {
   key: string;
@@ -200,7 +210,12 @@ interface HabitContextValue {
   removeEntry: (date: string, habitId: string) => void;
   reorderHabits: (orderedIds: string[]) => void;
   exportData: () => string;
-  importData: (json: string) => boolean;
+  profiles: ProfileMeta[];
+  activeProfileId: string;
+  switchProfile: (id: string) => Promise<void>;
+  createProfile: (name: string, initialData?: AppState) => Promise<ProfileMeta>;
+  deleteProfile: (id: string) => Promise<void>;
+  renameProfile: (id: string, name: string) => void;
   resetAll: () => Promise<void>;
 }
 
@@ -320,34 +335,66 @@ function migrateEntry(e: any, habit?: Habit): HabitEntry {
   return entry;
 }
 
+async function loadV2Storage(): Promise<{ index: V2Index; data: AppState }> {
+  const indexRaw = await AsyncStorage.getItem(V2_INDEX_KEY);
+  if (indexRaw) {
+    const index = JSON.parse(indexRaw) as V2Index;
+    const dataRaw = await AsyncStorage.getItem(V2_PROFILE_KEY(index.activeId));
+    const data = dataRaw ? migrateState(JSON.parse(dataRaw)) : EMPTY_STATE;
+    return { index, data };
+  }
+  // First run: migrate from V1 if exists
+  const v1Raw = await AsyncStorage.getItem(V1_KEY);
+  let v1Data = EMPTY_STATE;
+  if (v1Raw) {
+    try { v1Data = migrateState(JSON.parse(v1Raw)); } catch { /* ignore */ }
+  }
+  const id = genId("p");
+  const defaultProfile: ProfileMeta = {
+    id,
+    name: "Ana Profil",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  const index: V2Index = { activeId: id, profiles: [defaultProfile] };
+  await AsyncStorage.setItem(V2_INDEX_KEY, JSON.stringify(index));
+  await AsyncStorage.setItem(V2_PROFILE_KEY(id), JSON.stringify(v1Data));
+  return { index, data: v1Data };
+}
+
 export function HabitProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(EMPTY_STATE);
   const [ready, setReady] = useState(false);
+  const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState("");
 
+  // Load on mount
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
+    loadV2Storage()
+      .then(({ index, data }) => {
         if (!mounted) return;
-        if (raw) {
-          try {
-            setState(migrateState(JSON.parse(raw)));
-          } catch {
-            setState(EMPTY_STATE);
-          }
-        }
+        setProfiles(index.profiles);
+        setActiveProfileId(index.activeId);
+        setState(data);
         setReady(true);
       })
-      .catch(() => setReady(true));
-    return () => {
-      mounted = false;
-    };
+      .catch(() => { if (mounted) setReady(true); });
+    return () => { mounted = false; };
   }, []);
 
+  // Auto-save state to active profile
   useEffect(() => {
-    if (!ready) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
-  }, [state, ready]);
+    if (!ready || !activeProfileId) return;
+    AsyncStorage.setItem(V2_PROFILE_KEY(activeProfileId), JSON.stringify(state)).catch(() => {});
+  }, [state, ready, activeProfileId]);
+
+  // Persist profile index whenever profiles list or active ID changes
+  useEffect(() => {
+    if (!ready || profiles.length === 0) return;
+    const index: V2Index = { activeId: activeProfileId, profiles };
+    AsyncStorage.setItem(V2_INDEX_KEY, JSON.stringify(index)).catch(() => {});
+  }, [profiles, activeProfileId, ready]);
 
   const getPlan = useCallback(
     (date: string): DailyPlan => state.plans[date] ?? emptyPlan(date),
@@ -377,15 +424,49 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     return JSON.stringify(state, null, 2);
   }, [state]);
 
-  const importData = useCallback((json: string): boolean => {
-    try {
-      const parsed = JSON.parse(json);
-      const migrated = migrateState(parsed);
-      setState(migrated);
-      return true;
-    } catch {
-      return false;
+  const switchProfile = useCallback(async (id: string) => {
+    // Save current profile's updatedAt
+    const now = Date.now();
+    setProfiles((prev) =>
+      prev.map((p) => (p.id === activeProfileId ? { ...p, updatedAt: now } : p)),
+    );
+    // Load target profile data
+    const dataRaw = await AsyncStorage.getItem(V2_PROFILE_KEY(id));
+    const data = dataRaw ? migrateState(JSON.parse(dataRaw)) : EMPTY_STATE;
+    setActiveProfileId(id);
+    setState(data);
+  }, [activeProfileId]);
+
+  const createProfile = useCallback(async (name: string, initialData: AppState = EMPTY_STATE): Promise<ProfileMeta> => {
+    const id = genId("p");
+    const profile: ProfileMeta = {
+      id,
+      name: name.trim() || "Yeni Profil",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await AsyncStorage.setItem(V2_PROFILE_KEY(id), JSON.stringify(initialData));
+    setProfiles((prev) => [...prev, profile]);
+    return profile;
+  }, []);
+
+  const deleteProfile = useCallback(async (id: string) => {
+    await AsyncStorage.removeItem(V2_PROFILE_KEY(id));
+    const remaining = profiles.filter((p) => p.id !== id);
+    setProfiles(remaining);
+    if (id === activeProfileId && remaining.length > 0) {
+      const next = remaining[0];
+      const dataRaw = await AsyncStorage.getItem(V2_PROFILE_KEY(next.id));
+      const data = dataRaw ? migrateState(JSON.parse(dataRaw)) : EMPTY_STATE;
+      setActiveProfileId(next.id);
+      setState(data);
     }
+  }, [profiles, activeProfileId]);
+
+  const renameProfile = useCallback((id: string, name: string) => {
+    setProfiles((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)),
+    );
   }, []);
 
   const addHabit: HabitContextValue["addHabit"] = useCallback((h) => {
@@ -493,9 +574,12 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetAll = useCallback(async () => {
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    // Clear active profile data only
+    if (activeProfileId) {
+      await AsyncStorage.setItem(V2_PROFILE_KEY(activeProfileId), JSON.stringify(EMPTY_STATE));
+    }
     setState(EMPTY_STATE);
-  }, []);
+  }, [activeProfileId]);
 
   const value = useMemo<HabitContextValue>(
     () => ({
@@ -513,7 +597,12 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       removeEntry,
       reorderHabits,
       exportData,
-      importData,
+      profiles,
+      activeProfileId,
+      switchProfile,
+      createProfile,
+      deleteProfile,
+      renameProfile,
       resetAll,
     }),
     [
@@ -531,7 +620,12 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       removeEntry,
       reorderHabits,
       exportData,
-      importData,
+      profiles,
+      activeProfileId,
+      switchProfile,
+      createProfile,
+      deleteProfile,
+      renameProfile,
       resetAll,
     ],
   );
