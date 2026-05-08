@@ -209,6 +209,7 @@ interface HabitContextValue {
   setEntry: (date: string, habitId: string, entry: HabitEntry) => void;
   removeEntry: (date: string, habitId: string) => void;
   reorderHabits: (orderedIds: string[]) => void;
+  skipDay: (date: string, skipped: boolean) => void;
   exportData: () => string;
   profiles: ProfileMeta[];
   activeProfileId: string;
@@ -420,6 +421,16 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, habitOrder: orderedIds }));
   }, []);
 
+  const skipDay = useCallback((date: string, skipped: boolean) => {
+    setState((s) => {
+      const existing = s.plans[date] ?? emptyPlan(date);
+      return {
+        ...s,
+        plans: { ...s.plans, [date]: { ...existing, skipped } },
+      };
+    });
+  }, []);
+
   const exportData = useCallback((): string => {
     return JSON.stringify(state, null, 2);
   }, [state]);
@@ -596,6 +607,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       setEntry,
       removeEntry,
       reorderHabits,
+      skipDay,
       exportData,
       profiles,
       activeProfileId,
@@ -619,6 +631,7 @@ export function HabitProvider({ children }: { children: React.ReactNode }) {
       setEntry,
       removeEntry,
       reorderHabits,
+      skipDay,
       exportData,
       profiles,
       activeProfileId,

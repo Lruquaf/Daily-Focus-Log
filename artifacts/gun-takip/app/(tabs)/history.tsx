@@ -47,9 +47,11 @@ function getDayColor(
   pct: number,
   isToday: boolean,
   isFuture: boolean,
+  isSkipped: boolean,
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>,
-): { bg: string; text: string; ring?: string } {
+): { bg: string; text: string } {
   if (isFuture) return { bg: "transparent", text: colors.mutedForeground };
+  if (isSkipped) return { bg: colors.muted, text: colors.mutedForeground + "AA" };
   if (!hasPlan) return { bg: "transparent", text: colors.mutedForeground };
   if (pct === 100) return { bg: colors.success + "25", text: colors.success };
   if (pct >= 60) return { bg: colors.primary + "20", text: colors.primary };
@@ -91,17 +93,19 @@ export default function HistoryScreen() {
   const monthStats = useMemo(() => {
     let daysWithPlan = 0;
     let daysCompleted = 0;
+    let daysSkipped = 0;
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
       const key = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       const plan = state.plans[key];
+      if (plan?.skipped) { daysSkipped++; continue; }
       if (!plan || plan.habitIds.length === 0) continue;
       daysWithPlan++;
       const total = plan.habitIds.length;
       const done = plan.habitIds.filter((id) => plan.entries[id]?.done).length;
       if (done === total) daysCompleted++;
     }
-    return { daysWithPlan, daysCompleted };
+    return { daysWithPlan, daysCompleted, daysSkipped };
   }, [state.plans, viewYear, viewMonth]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -157,20 +161,32 @@ export default function HistoryScreen() {
         </View>
 
         {/* Month summary chips */}
-        {monthStats.daysWithPlan > 0 && (
+        {(monthStats.daysWithPlan > 0 || monthStats.daysSkipped > 0) && (
           <View style={styles.chipsRow}>
-            <View style={[styles.chip, { backgroundColor: c.muted }]}>
-              <Feather name="calendar" size={13} color={c.mutedForeground} />
-              <Text style={[styles.chipText, { color: c.mutedForeground }]}>
-                {monthStats.daysWithPlan} planlı gün
-              </Text>
-            </View>
-            <View style={[styles.chip, { backgroundColor: c.successSoft }]}>
-              <Feather name="check-circle" size={13} color={c.success} />
-              <Text style={[styles.chipText, { color: c.success }]}>
-                {monthStats.daysCompleted} tam gün
-              </Text>
-            </View>
+            {monthStats.daysWithPlan > 0 && (
+              <View style={[styles.chip, { backgroundColor: c.muted }]}>
+                <Feather name="calendar" size={13} color={c.mutedForeground} />
+                <Text style={[styles.chipText, { color: c.mutedForeground }]}>
+                  {monthStats.daysWithPlan} planlı gün
+                </Text>
+              </View>
+            )}
+            {monthStats.daysCompleted > 0 && (
+              <View style={[styles.chip, { backgroundColor: c.successSoft }]}>
+                <Feather name="check-circle" size={13} color={c.success} />
+                <Text style={[styles.chipText, { color: c.success }]}>
+                  {monthStats.daysCompleted} tam gün
+                </Text>
+              </View>
+            )}
+            {monthStats.daysSkipped > 0 && (
+              <View style={[styles.chip, { backgroundColor: c.muted }]}>
+                <Feather name="moon" size={13} color={c.mutedForeground} />
+                <Text style={[styles.chipText, { color: c.mutedForeground }]}>
+                  {monthStats.daysSkipped} izin
+                </Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -200,7 +216,8 @@ export default function HistoryScreen() {
               const isFuture = cellDate > today && !isToday;
 
               const plan = state.plans[key];
-              const hasPlan = !!plan && plan.habitIds.length > 0;
+              const isSkipped = !!plan?.skipped;
+              const hasPlan = !isSkipped && !!plan && plan.habitIds.length > 0;
               let pct = 0;
               if (hasPlan) {
                 const total = plan.habitIds.length;
@@ -208,7 +225,7 @@ export default function HistoryScreen() {
                 pct = total === 0 ? 0 : Math.round((done / total) * 100);
               }
 
-              const { bg, text } = getDayColor(hasPlan, pct, isToday, isFuture, c);
+              const { bg, text } = getDayColor(hasPlan, pct, isToday, isFuture, isSkipped, c);
 
               return (
                 <Pressable
@@ -232,12 +249,15 @@ export default function HistoryScreen() {
                       {
                         color: isToday ? c.primary : text,
                         fontFamily: isToday ? "Inter_700Bold" : "Inter_500Medium",
+                        textDecorationLine: isSkipped ? "line-through" : "none",
                       },
                     ]}
                   >
                     {d}
                   </Text>
-                  {hasPlan && !isFuture ? (
+                  {isSkipped ? (
+                    <View style={[styles.dotIndicator, { backgroundColor: c.mutedForeground + "50" }]} />
+                  ) : hasPlan && !isFuture ? (
                     <View
                       style={[
                         styles.dotIndicator,

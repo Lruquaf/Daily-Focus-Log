@@ -89,6 +89,7 @@ export interface DailyPlan {
   date: string;
   habitIds: string[];
   entries: Record<string, HabitEntry>;
+  skipped?: boolean;
 }
 
 export interface AppState {

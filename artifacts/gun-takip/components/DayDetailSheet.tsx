@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { entrySummary } from "@/components/HabitRow";
 import { useHabits } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
+import { todayKey } from "@/lib/date";
 import type { Habit } from "@/types/habit";
 
 const MONTHS = [
@@ -36,9 +37,12 @@ interface Props {
 export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { state, getPlan } = useHabits();
+  const { state, getPlan, skipDay } = useHabits();
 
   if (!dateKey) return null;
+
+  const today = todayKey();
+  const isPast = dateKey < today;
 
   const plan = getPlan(dateKey);
   const habits = plan.habitIds
@@ -48,6 +52,8 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
   const completed = habits.filter((h) => plan.entries[h.id]?.done).length;
   const total = habits.length;
   const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+  const isSkipped = !!plan.skipped;
 
   return (
     <Modal
@@ -80,7 +86,7 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
                 <Text style={[styles.dateTitle, { color: c.foreground }]}>
                   {formatDateTitle(dateKey)}
                 </Text>
-                {total > 0 && (
+                {total > 0 && !isSkipped && (
                   <Text style={[styles.dateSub, { color: c.mutedForeground }]}>
                     {completed}/{total} tamamlandı · %{pct}
                   </Text>
@@ -95,7 +101,18 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
               </Pressable>
             </View>
 
-            {total > 0 && (
+            {/* Skipped banner */}
+            {isSkipped && (
+              <View style={[styles.skippedBanner, { backgroundColor: c.muted, borderRadius: c.radius - 4 }]}>
+                <Feather name="moon" size={16} color={c.mutedForeground} />
+                <Text style={[styles.skippedText, { color: c.mutedForeground }]}>
+                  Bu gün izin/atlama olarak işaretlendi
+                </Text>
+              </View>
+            )}
+
+            {/* Progress bar — only when there's a plan and not skipped */}
+            {total > 0 && !isSkipped && (
               <View style={[styles.progressTrack, { backgroundColor: c.muted, marginBottom: 20 }]}>
                 <View
                   style={[
@@ -110,14 +127,15 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
               </View>
             )}
 
-            {total === 0 ? (
+            {/* Main content */}
+            {total === 0 && !isSkipped ? (
               <View style={[styles.emptyState, { borderColor: c.border }]}>
                 <Feather name="calendar" size={28} color={c.mutedForeground} />
                 <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
                   Bu gün için plan oluşturulmamış
                 </Text>
               </View>
-            ) : (
+            ) : !isSkipped ? (
               <View style={{ gap: 10 }}>
                 {habits.map((habit) => {
                   const entry = plan.entries[habit.id];
@@ -142,11 +160,7 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
                           { backgroundColor: habit.color + "1A" },
                         ]}
                       >
-                        <Feather
-                          name={habit.icon as any}
-                          size={20}
-                          color={habit.color}
-                        />
+                        <Feather name={habit.icon as any} size={20} color={habit.color} />
                       </View>
 
                       <View style={styles.habitBody}>
@@ -164,10 +178,7 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
                           {habit.title}
                         </Text>
                         {summary ? (
-                          <Text
-                            style={[styles.habitSummary, { color: c.mutedForeground }]}
-                            numberOfLines={2}
-                          >
+                          <Text style={[styles.habitSummary, { color: c.mutedForeground }]} numberOfLines={2}>
                             {summary}
                           </Text>
                         ) : (
@@ -186,14 +197,43 @@ export function DayDetailSheet({ visible, dateKey, onClose }: Props) {
                           },
                         ]}
                       >
-                        {done ? (
-                          <Feather name="check" size={14} color="#fff" />
-                        ) : null}
+                        {done ? <Feather name="check" size={14} color="#fff" /> : null}
                       </View>
                     </View>
                   );
                 })}
               </View>
+            ) : null}
+
+            {/* Skip / unskip button — only for past days */}
+            {isPast && (
+              <Pressable
+                onPress={() => skipDay(dateKey, !isSkipped)}
+                style={({ pressed }) => [
+                  styles.skipBtn,
+                  {
+                    backgroundColor: isSkipped ? c.primary + "15" : c.muted,
+                    borderColor: isSkipped ? c.primary + "40" : c.border,
+                    borderRadius: c.radius,
+                    opacity: pressed ? 0.75 : 1,
+                    marginTop: total > 0 ? 16 : 0,
+                  },
+                ]}
+              >
+                <Feather
+                  name={isSkipped ? "refresh-cw" : "moon"}
+                  size={15}
+                  color={isSkipped ? c.primary : c.mutedForeground}
+                />
+                <Text
+                  style={[
+                    styles.skipBtnText,
+                    { color: isSkipped ? c.primary : c.mutedForeground },
+                  ]}
+                >
+                  {isSkipped ? "İzin İşaretini Kaldır" : "İzin / Atlama Olarak İşaretle"}
+                </Text>
+              </Pressable>
             )}
           </ScrollView>
         </View>
@@ -233,10 +273,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  skippedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  skippedText: { fontSize: 13, fontFamily: "Inter_500Medium" },
   progressTrack: {
     height: 5,
     borderRadius: 3,
     overflow: "hidden",
+    marginBottom: 16,
   },
   progressFill: { height: "100%" },
   emptyState: {
@@ -247,6 +296,7 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderRadius: 16,
     marginTop: 8,
+    marginBottom: 8,
   },
   emptyText: {
     fontSize: 14,
@@ -278,4 +328,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  skipBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    borderWidth: 1,
+    marginTop: 16,
+  },
+  skipBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 });
