@@ -143,7 +143,7 @@ export function DataManagementSheet({ visible, onClose }: Props) {
         throw new Error("invalid");
       }
     } catch {
-      setImportError("Geçersiz veri formatı. Lütfen geçerli bir Gün Takip yedeği seçin.");
+      setImportError("Geçersiz veri formatı. Lütfen geçerli bir yedek dosyası seçin.");
       return;
     }
     setLoading(true);
@@ -198,7 +198,7 @@ export function DataManagementSheet({ visible, onClose }: Props) {
       try {
         const active = profiles.find((p) => p.id === activeProfileId);
         await Share.share({
-          title: `Gün Takip — ${active?.name ?? "Yedek"}`,
+          title: `Boş Duranı Allah Sevmez — ${active?.name ?? "Yedek"}`,
           message: json,
         });
       } catch {

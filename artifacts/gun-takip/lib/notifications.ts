@@ -79,7 +79,7 @@ export async function applyNotificationSchedule(
       await Notifications.scheduleNotificationAsync({
         content: {
           title: "Günaydın! 🌅",
-          body: "Bugününü planlamak için Gün Takip'i aç.",
+          body: "Bugününü planlamak için uygulamayı aç.",
         },
         trigger: {
           hour: settings.morningHour,

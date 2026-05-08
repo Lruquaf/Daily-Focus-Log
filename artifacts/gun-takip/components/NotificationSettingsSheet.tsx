@@ -206,7 +206,7 @@ export function NotificationSettingsSheet({ visible, onClose }: Props) {
                 onMinuteChange={(m) => update({ morningMinute: m })}
               />
               <Text style={[styles.hint, { color: c.mutedForeground }]}>
-                "Günaydın! Bugününü planlamak için Gün Takip'i aç."
+                "Günaydın! Bugününü planlamak için uygulamayı aç."
               </Text>
 
               <Text style={[styles.sectionLabel, { color: c.mutedForeground, marginTop: 20 }]}>
