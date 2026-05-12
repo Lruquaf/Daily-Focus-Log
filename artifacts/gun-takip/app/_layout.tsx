@@ -6,6 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StatusBar } from "expo-status-bar";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
@@ -15,6 +16,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { HabitProvider } from "@/contexts/HabitContext";
+import {
+  PreferencesProvider,
+  usePreferences,
+} from "@/contexts/PreferencesContext";
+import { useColors } from "@/hooks/useColors";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -25,6 +31,31 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerBackTitle: "Geri" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
     </Stack>
+  );
+}
+
+function AppShell() {
+  const { resolvedTheme } = usePreferences();
+  const c = useColors();
+
+  return (
+    <>
+      <StatusBar
+        style={resolvedTheme === "dark" ? "light" : "dark"}
+        backgroundColor={c.background}
+      />
+      <QueryClientProvider client={queryClient}>
+        <GestureHandlerRootView
+          style={{ flex: 1, backgroundColor: c.background }}
+        >
+          <KeyboardProvider>
+            <HabitProvider>
+              <RootLayoutNav />
+            </HabitProvider>
+          </KeyboardProvider>
+        </GestureHandlerRootView>
+      </QueryClientProvider>
+    </>
   );
 }
 
@@ -47,15 +78,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <KeyboardProvider>
-              <HabitProvider>
-                <RootLayoutNav />
-              </HabitProvider>
-            </KeyboardProvider>
-          </GestureHandlerRootView>
-        </QueryClientProvider>
+        <PreferencesProvider>
+          <AppShell />
+        </PreferencesProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

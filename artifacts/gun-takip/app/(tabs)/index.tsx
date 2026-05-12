@@ -12,7 +12,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EntryModal } from "@/components/EntryModal";
-import { NotificationSettingsSheet } from "@/components/NotificationSettingsSheet";
 import { SwipeableHabitRow } from "@/components/SwipeableHabitRow";
 import { useHabits } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
@@ -25,7 +24,6 @@ export default function TodayScreen() {
   const { state, todayPlan, setEntry, removeEntry } = useHabits();
 
   const [editing, setEditing] = useState<Habit | null>(null);
-  const [showNotifSettings, setShowNotifSettings] = useState(false);
 
   const date = todayKey();
   const habits = useMemo(
@@ -60,16 +58,6 @@ export default function TodayScreen() {
             </Text>
             <Text style={[styles.title, { color: c.foreground }]}>Bugün</Text>
           </View>
-          <Pressable
-            onPress={() => setShowNotifSettings(true)}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.headerBtn,
-              { backgroundColor: c.muted, borderRadius: 12, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Feather name="bell" size={18} color={c.foreground} />
-          </Pressable>
         </View>
 
         <View
@@ -177,10 +165,6 @@ export default function TodayScreen() {
             : undefined
         }
       />
-      <NotificationSettingsSheet
-        visible={showNotifSettings}
-        onClose={() => setShowNotifSettings(false)}
-      />
     </View>
   );
 }
@@ -192,13 +176,6 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 0,
     gap: 12,
-  },
-  headerBtn: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 28,
   },
   eyebrow: {
     fontSize: 11,

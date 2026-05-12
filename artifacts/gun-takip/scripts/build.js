@@ -67,10 +67,25 @@ function getDeploymentDomain() {
     return stripProtocol(process.env.EXPO_PUBLIC_DOMAIN);
   }
 
-  console.error(
-    "ERROR: No deployment domain found. Set REPLIT_INTERNAL_APP_DOMAIN, REPLIT_DEV_DOMAIN, or EXPO_PUBLIC_DOMAIN",
-  );
-  process.exit(1);
+  return "localhost:3000";
+}
+
+function getBaseUrl() {
+  const explicitBaseUrl = process.env.EXPO_PUBLIC_BASE_URL;
+  if (explicitBaseUrl) {
+    return explicitBaseUrl.replace(/\/+$/, "");
+  }
+
+  const domain = getDeploymentDomain();
+  if (domain === "localhost:3000") {
+    return "http://localhost:3000";
+  }
+
+  return `https://${domain}`;
+}
+
+function stripUrlProtocol(url) {
+  return url.replace(/^https?:\/\//, "");
 }
 
 function prepareDirectories(timestamp) {
@@ -475,9 +490,9 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
       Number(timestamp.split("-")[0]),
     ).toISOString();
     manifest.extra.expoClient.hostUri =
-      baseUrl.replace("https://", "") + "/" + platform;
+      stripUrlProtocol(baseUrl) + "/" + platform;
     manifest.extra.expoGo.debuggerHost =
-      baseUrl.replace("https://", "") + "/" + platform;
+      stripUrlProtocol(baseUrl) + "/" + platform;
     manifest.extra.expoGo.packagerOpts.dev = false;
 
     if (manifest.assets && manifest.assets.length > 0) {
@@ -512,7 +527,7 @@ async function main() {
 
   const domain = getDeploymentDomain();
   const expoPublicReplId = getExpoPublicReplId();
-  const baseUrl = `https://${domain}`;
+  const baseUrl = getBaseUrl();
   const timestamp = `${Date.now()}-${process.pid}`;
 
   prepareDirectories(timestamp);

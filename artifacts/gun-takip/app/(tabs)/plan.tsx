@@ -1,6 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -12,17 +11,87 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddHabitModal } from "@/components/AddHabitModal";
-import { DataManagementSheet } from "@/components/DataManagementSheet";
 import { SortableHabitList } from "@/components/SortableHabitList";
 import { useHabits } from "@/contexts/HabitContext";
 import { useColors } from "@/hooks/useColors";
-import { todayKey } from "@/lib/date";
+import { useHaptics } from "@/hooks/useHaptics";
+import { addDays, todayKey } from "@/lib/date";
 import type { Habit } from "@/types/habit";
+
+function SuggestionChip({
+  habit,
+  active,
+  hint,
+  onPress,
+}: {
+  habit: Habit;
+  active: boolean;
+  hint: string;
+  onPress: () => void;
+}) {
+  const c = useColors();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.suggestionChip,
+        {
+          backgroundColor: active ? habit.color + "14" : c.card,
+          borderColor: active ? habit.color : c.border,
+          borderRadius: c.radius,
+          opacity: pressed ? 0.82 : 1,
+        },
+      ]}
+    >
+      <View style={styles.suggestionTop}>
+        <View
+          style={[
+            styles.suggestionIconBox,
+            { backgroundColor: habit.color + "18" },
+          ]}
+        >
+          <Feather name={habit.icon as any} size={16} color={habit.color} />
+        </View>
+        <View
+          style={[
+            styles.suggestionToggle,
+            {
+              borderColor: active ? habit.color : c.border,
+              backgroundColor: active ? habit.color : "transparent",
+            },
+          ]}
+        >
+          <Feather
+            name={active ? "check" : "plus"}
+            size={12}
+            color={active ? "#FFFFFF" : c.mutedForeground}
+          />
+        </View>
+      </View>
+
+      <Text
+        style={[styles.suggestionTitle, { color: c.foreground }]}
+        numberOfLines={1}
+      >
+        {habit.title}
+      </Text>
+      <Text
+        style={[styles.suggestionHint, { color: c.mutedForeground }]}
+        numberOfLines={1}
+      >
+        {hint}
+      </Text>
+    </Pressable>
+  );
+}
 
 export default function PlanScreen() {
   const c = useColors();
+  const haptics = useHaptics();
   const insets = useSafeAreaInsets();
   const {
+    state,
     sortedHabits,
     todayPlan,
     toggleInPlan,
@@ -34,16 +103,65 @@ export default function PlanScreen() {
 
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Habit | null>(null);
-  const [showData, setShowData] = useState(false);
 
-  const date = todayKey();
+  const now = new Date();
+  const date = todayKey(now);
+  const yesterday = todayKey(addDays(now, -1));
+  const frequentStart = todayKey(addDays(now, -30));
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 100 : insets.bottom + 90;
 
-  const handleDelete = (h: Habit) => {
-    deleteHabit(h.id);
+  const habitMap = useMemo(
+    () => new Map(sortedHabits.map((habit) => [habit.id, habit])),
+    [sortedHabits],
+  );
+
+  const selectedIds = useMemo(() => new Set(todayPlan.habitIds), [todayPlan.habitIds]);
+
+  const yesterdayHabits = useMemo(() => {
+    const plan = state.plans[yesterday];
+    if (!plan || plan.skipped) return [];
+
+    return plan.habitIds
+      .map((habitId) => habitMap.get(habitId))
+      .filter((habit): habit is Habit => !!habit);
+  }, [habitMap, state.plans, yesterday]);
+
+  const frequentSuggestions = useMemo(() => {
+    const counts = new Map<string, number>();
+
+    for (const [planDate, plan] of Object.entries(state.plans)) {
+      if (plan.skipped || planDate >= date || planDate < frequentStart) continue;
+
+      for (const habitId of new Set(plan.habitIds)) {
+        counts.set(habitId, (counts.get(habitId) ?? 0) + 1);
+      }
+    }
+
+    const yesterdayIds = new Set(yesterdayHabits.map((habit) => habit.id));
+
+    return sortedHabits
+      .map((habit) => ({ habit, count: counts.get(habit.id) ?? 0 }))
+      .filter(({ habit, count }) => count > 0 && !yesterdayIds.has(habit.id))
+      .sort(
+        (a, b) =>
+          b.count - a.count || a.habit.title.localeCompare(b.habit.title, "tr"),
+      )
+      .slice(0, 6);
+  }, [date, frequentStart, sortedHabits, state.plans, yesterdayHabits]);
+
+  const hasSuggestions =
+    yesterdayHabits.length > 0 || frequentSuggestions.length > 0;
+
+  const handleDelete = (habit: Habit) => {
+    deleteHabit(habit.id);
     setEditing(null);
+  };
+
+  const toggleSuggestion = (habitId: string) => {
+    haptics.selection();
+    toggleInPlan(date, habitId);
   };
 
   return (
@@ -55,40 +173,23 @@ export default function PlanScreen() {
           paddingHorizontal: 20,
         }}
         showsVerticalScrollIndicator={false}
-        // Disable scroll while drag is in progress (handled inside SortableHabitList)
         scrollEventThrottle={16}
       >
-        {/* Header row */}
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.eyebrow, { color: c.mutedForeground }]}>
               GÜNÜ PLANLA
             </Text>
             <Text style={[styles.title, { color: c.foreground }]}>
-              Bugün odaklanacakların
+              Odaklarım
             </Text>
           </View>
-          <Pressable
-            onPress={() => setShowData(true)}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.dataBtn,
-              {
-                backgroundColor: c.muted,
-                borderRadius: c.radius - 4,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Feather name="database" size={16} color={c.mutedForeground} />
-          </Pressable>
         </View>
 
         <Text style={[styles.subtitle, { color: c.mutedForeground }]}>
           Maddeleri seçerek bugünün listesine ekle. Uzun basarak sırala.
         </Text>
 
-        {/* Add button */}
         <Pressable
           onPress={() => setAdding(true)}
           style={({ pressed }) => [
@@ -106,7 +207,77 @@ export default function PlanScreen() {
           </Text>
         </Pressable>
 
-        {/* Drag hint */}
+        {hasSuggestions ? (
+          <View style={styles.suggestionsWrap}>
+            <View style={styles.suggestionsHeader}>
+              <Text style={[styles.suggestionsTitle, { color: c.foreground }]}>
+                Önerilen seçimler
+              </Text>
+              <Text
+                style={[styles.suggestionsSub, { color: c.mutedForeground }]}
+              >
+                Dünden gelen akış ve son 30 günlük alışkanlık düzenin.
+              </Text>
+            </View>
+
+            {yesterdayHabits.length > 0 ? (
+              <View style={styles.suggestionSection}>
+                <View style={styles.sectionHead}>
+                  <Text style={[styles.sectionTitle, { color: c.foreground }]}>
+                    Dün seçilenler
+                  </Text>
+                  <Text style={[styles.sectionMeta, { color: c.mutedForeground }]}>
+                    Dün listende olan maddeler
+                  </Text>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.suggestionRow}
+                >
+                  {yesterdayHabits.map((habit) => (
+                    <SuggestionChip
+                      key={`yesterday-${habit.id}`}
+                      habit={habit}
+                      active={selectedIds.has(habit.id)}
+                      hint="Dün de seçmiştin"
+                      onPress={() => toggleSuggestion(habit.id)}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+
+            {frequentSuggestions.length > 0 ? (
+              <View style={styles.suggestionSection}>
+                <View style={styles.sectionHead}>
+                  <Text style={[styles.sectionTitle, { color: c.foreground }]}>
+                    Sık seçilenler
+                  </Text>
+                  <Text style={[styles.sectionMeta, { color: c.mutedForeground }]}>
+                    Son 30 günde en çok planladıkların
+                  </Text>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.suggestionRow}
+                >
+                  {frequentSuggestions.map(({ habit, count }) => (
+                    <SuggestionChip
+                      key={`frequent-${habit.id}`}
+                      habit={habit}
+                      active={selectedIds.has(habit.id)}
+                      hint={`${count} kez seçildi`}
+                      onPress={() => toggleSuggestion(habit.id)}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         {sortedHabits.length > 1 && Platform.OS !== "web" ? (
           <View style={styles.dragHint}>
             <Feather name="menu" size={13} color={c.mutedForeground} />
@@ -116,19 +287,16 @@ export default function PlanScreen() {
           </View>
         ) : null}
 
-        {/* Sortable list */}
         <View style={{ marginTop: 16 }}>
           {sortedHabits.length > 0 ? (
             <SortableHabitList
               habits={sortedHabits}
               selectedIds={todayPlan.habitIds}
-              onToggle={(id) => {
-                if (Platform.OS !== "web") {
-                  Haptics.selectionAsync().catch(() => {});
-                }
-                toggleInPlan(date, id);
+              onToggle={(habitId) => {
+                haptics.selection();
+                toggleInPlan(date, habitId);
               }}
-              onEdit={(h) => setEditing(h)}
+              onEdit={(habit) => setEditing(habit)}
               onReorder={reorderHabits}
             />
           ) : (
@@ -165,11 +333,6 @@ export default function PlanScreen() {
         }}
         onDelete={editing ? () => handleDelete(editing) : undefined}
       />
-
-      <DataManagementSheet
-        visible={showData}
-        onClose={() => setShowData(false)}
-      />
     </View>
   );
 }
@@ -192,13 +355,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontFamily: "Inter_700Bold",
   },
-  dataBtn: {
-    width: 38,
-    height: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 20,
-  },
   subtitle: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
@@ -215,11 +371,82 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   addBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  suggestionsWrap: {
+    marginTop: 18,
+    gap: 16,
+  },
+  suggestionsHeader: {
+    gap: 4,
+  },
+  suggestionsTitle: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+  },
+  suggestionsSub: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+  },
+  suggestionSection: {
+    gap: 8,
+  },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  sectionMeta: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  suggestionRow: {
+    gap: 10,
+    paddingRight: 20,
+  },
+  suggestionChip: {
+    width: 164,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  suggestionTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  suggestionIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  suggestionToggle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  suggestionTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  suggestionHint: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
   dragHint: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    marginTop: 10,
+    marginTop: 14,
     marginBottom: -4,
   },
   dragHintText: {

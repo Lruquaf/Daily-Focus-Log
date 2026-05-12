@@ -1,16 +1,17 @@
 import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
+  type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
 
+import { useHaptics } from "@/hooks/useHaptics";
 import { useColors } from "@/hooks/useColors";
 import type { Habit } from "@/types/habit";
 
@@ -35,8 +36,8 @@ interface DraggableRowProps {
   index: number;
   total: number;
   selected: boolean;
-  activeIndex: Animated.SharedValue<number>;
-  dragTranslation: Animated.SharedValue<number>;
+  activeIndex: SharedValue<number>;
+  dragTranslation: SharedValue<number>;
   onToggle: () => void;
   onEdit: () => void;
   onCommit: (from: number, to: number) => void;
@@ -54,19 +55,16 @@ function DraggableRow({
   onCommit,
 }: DraggableRowProps) {
   const c = useColors();
+  const haptics = useHaptics();
 
   const isDragging = useDerivedValue(() => activeIndex.value === index);
 
   function triggerHaptic() {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    }
+    haptics.impactMedium();
   }
 
   function commit(from: number, to: number) {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
+    haptics.impactLight();
     onCommit(from, to);
   }
 

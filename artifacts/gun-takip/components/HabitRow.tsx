@@ -1,8 +1,8 @@
 import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useHaptics } from "@/hooks/useHaptics";
 import { useColors } from "@/hooks/useColors";
 import type { Habit, HabitEntry, HabitField } from "@/types/habit";
 
@@ -55,6 +55,7 @@ export function entrySummary(habit: Habit, entry?: HabitEntry): string | null {
 
 export function HabitRow({ habit, entry, onToggle, onPress }: Props) {
   const c = useColors();
+  const haptics = useHaptics();
   const done = !!entry?.done;
   const summary = entrySummary(habit, entry);
 
@@ -105,11 +106,7 @@ export function HabitRow({ habit, entry, onToggle, onPress }: Props) {
 
       <Pressable
         onPress={() => {
-          if (Platform.OS !== "web") {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-              () => {},
-            );
-          }
+          haptics.impactLight();
           onToggle();
         }}
         hitSlop={10}

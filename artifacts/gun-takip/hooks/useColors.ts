@@ -1,9 +1,8 @@
-import { useColorScheme } from "react-native";
-
 import colors from "@/constants/colors";
+import { usePreferences } from "@/contexts/PreferencesContext";
 
 export function useColors() {
-  const scheme = useColorScheme();
-  const palette = scheme === "dark" ? colors.dark : colors.light;
+  const { resolvedTheme } = usePreferences();
+  const palette = resolvedTheme === "dark" ? colors.dark : colors.light;
   return { ...palette, radius: colors.radius };
 }

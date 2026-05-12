@@ -2,8 +2,16 @@
   "name": "workspace",
   "version": "0.0.0",
   "license": "MIT",
+  "packageManager": "pnpm@10.3.0",
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
+    "dev:api": "pnpm --filter @workspace/api-server run dev",
+    "dev:mobile": "pnpm --filter @workspace/gun-takip run dev",
+    "dev:mobile:ios": "pnpm --filter @workspace/gun-takip run dev:ios",
+    "dev:mobile:android": "pnpm --filter @workspace/gun-takip run dev:android",
+    "dev:mobile:web": "pnpm --filter @workspace/gun-takip run dev:web",
+    "dev:mockup": "pnpm --filter @workspace/mockup-sandbox run dev",
+    "db:push": "pnpm --filter @workspace/db run push",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"

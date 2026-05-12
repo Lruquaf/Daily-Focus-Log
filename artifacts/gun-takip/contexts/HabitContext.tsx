@@ -956,23 +956,37 @@ export const ICON_OPTIONS: IconName[] = [
   "compass",
 ];
 
-export const COLOR_OPTIONS: string[] = [
-  "#0F766E",
-  "#0D9488",
-  "#15803D",
-  "#65A30D",
-  "#CA8A04",
-  "#B45309",
-  "#C2410C",
-  "#DC2626",
-  "#DB2777",
-  "#A21CAF",
-  "#7C3AED",
-  "#4F46E5",
-  "#1D4ED8",
-  "#0369A1",
-  "#0891B2",
-  "#475569",
-  "#1F2937",
-  "#A16207",
+export const COLOR_OPTION_GROUPS: Array<{
+  label: string;
+  values: string[];
+}> = [
+  {
+    label: "Toprak",
+    values: ["#92400E", "#B45309", "#C2410C", "#D97706", "#CA8A04", "#A16207"],
+  },
+  {
+    label: "Canlı",
+    values: ["#DC2626", "#E11D48", "#DB2777", "#C026D3", "#A21CAF", "#BE185D"],
+  },
+  {
+    label: "Doğa",
+    values: ["#166534", "#15803D", "#16A34A", "#059669", "#0F766E", "#0D9488"],
+  },
+  {
+    label: "Ferah",
+    values: ["#0891B2", "#0284C7", "#0369A1", "#2563EB", "#1D4ED8", "#0EA5E9"],
+  },
+  {
+    label: "Derin",
+    values: ["#4338CA", "#4F46E5", "#6D28D9", "#7C3AED", "#7E22CE", "#9333EA"],
+  },
+  {
+    label: "Nötr",
+    values: ["#475569", "#334155", "#374151", "#1F2937", "#78716C", "#57534E"],
+  },
 ];
+
+export const COLOR_OPTIONS: string[] = COLOR_OPTION_GROUPS.reduce<string[]>(
+  (all, group) => [...all, ...group.values],
+  [],
+);

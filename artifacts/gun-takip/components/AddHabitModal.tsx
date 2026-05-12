@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  COLOR_OPTION_GROUPS,
   COLOR_OPTIONS,
   FIELD_TYPE_ICONS,
   FIELD_TYPE_LABELS,
@@ -278,23 +279,79 @@ export function AddHabitModal({
               <Text style={[styles.label, { color: c.mutedForeground }]}>
                 Renk
               </Text>
-              <View style={styles.colorRow}>
-                {COLOR_OPTIONS.map((col) => {
-                  const active = color === col;
-                  return (
-                    <Pressable
-                      key={col}
-                      onPress={() => setColor(col)}
+              <View
+                style={[
+                  styles.selectedColorCard,
+                  {
+                    backgroundColor: color + "14",
+                    borderColor: color + "28",
+                    borderRadius: c.radius - 4,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.selectedColorSwatch,
+                    { backgroundColor: color, borderColor: c.background },
+                  ]}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.selectedColorTitle, { color: c.foreground }]}
+                  >
+                    Seçili ton
+                  </Text>
+                  <Text
+                    style={[
+                      styles.selectedColorValue,
+                      { color: c.mutedForeground },
+                    ]}
+                  >
+                    {color}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.colorGroups}>
+                {COLOR_OPTION_GROUPS.map((group) => (
+                  <View key={group.label} style={styles.colorGroup}>
+                    <Text
                       style={[
-                        styles.colorDot,
-                        {
-                          backgroundColor: col,
-                          borderColor: active ? c.foreground : "transparent",
-                        },
+                        styles.colorGroupLabel,
+                        { color: c.mutedForeground },
                       ]}
-                    />
-                  );
-                })}
+                    >
+                      {group.label}
+                    </Text>
+                    <View style={styles.colorRow}>
+                      {group.values.map((col) => {
+                        const active = color === col;
+                        return (
+                          <Pressable
+                            key={col}
+                            onPress={() => setColor(col)}
+                            style={[
+                              styles.colorDot,
+                              {
+                                backgroundColor: col,
+                                borderColor: active ? c.foreground : c.background,
+                                transform: [{ scale: active ? 1.06 : 1 }],
+                              },
+                            ]}
+                          >
+                            {active ? (
+                              <Feather
+                                name="check"
+                                size={14}
+                                color="#FFFFFF"
+                              />
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))}
               </View>
 
               <View style={styles.fieldsHeader}>
@@ -809,12 +866,48 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 2,
   },
+  selectedColorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  selectedColorSwatch: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+  },
+  selectedColorTitle: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  selectedColorValue: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  colorGroups: {
+    gap: 12,
+    marginTop: 12,
+  },
+  colorGroup: {
+    gap: 8,
+  },
+  colorGroupLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
   colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   colorDot: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
   },
   fieldsHeader: {
     flexDirection: "row",

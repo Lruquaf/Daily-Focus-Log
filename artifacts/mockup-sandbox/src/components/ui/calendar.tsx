@@ -129,7 +129,17 @@ function Calendar({
           return (
             <div
               data-slot="calendar"
-              ref={rootRef}
+              ref={(node) => {
+                if (typeof rootRef === "function") {
+                  rootRef(node)
+                  return
+                }
+
+                if (rootRef && "current" in rootRef) {
+                  ;(rootRef as React.MutableRefObject<HTMLDivElement | null>).current =
+                    node
+                }
+              }}
               className={cn(className)}
               {...props}
             />
